@@ -16,3 +16,14 @@ Desktop.ini
 !.env.sample
 !.env.template
 /.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Build output
+build/
+dist/
