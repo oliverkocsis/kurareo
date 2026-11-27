@@ -44,6 +44,7 @@ def test_changed_file_adds_cards_and_keeps_review_state(tmp_path, curriculum):
     path = curriculum / "dutch" / "b1" / "dataset.yaml"
     data = yaml.safe_load(path.read_text())
     data["units"][0]["cards"][0]["example_nl"] = "Nieuw voorbeeld."
+    data["units"][0]["cards"][0]["example_en"] = "New example."
     data["units"][0]["cards"].append({"english": "new", "dutch": "nieuw", "type": "word"})
     del data["units"][2]["cards"][1]  # removed from the dataset
     path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
@@ -51,6 +52,7 @@ def test_changed_file_adds_cards_and_keeps_review_state(tmp_path, curriculum):
     report = sync_curriculum(conn, curriculum)
     assert (report.cards_added, report.cards_retired) == (1, 1)
     assert conn.execute("SELECT example_nl FROM cards WHERE id=?", (cid,)).fetchone()[0] == "Nieuw voorbeeld."
+    assert conn.execute("SELECT example_en FROM cards WHERE id=?", (cid,)).fetchone()[0] == "New example."
     assert conn.execute("SELECT reps FROM review_state WHERE card_id=? AND direction='en_nl'",
                         (cid,)).fetchone()[0] == 4
     assert conn.execute("SELECT COUNT(*) FROM review_log").fetchone()[0] == 1

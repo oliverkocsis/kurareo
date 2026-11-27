@@ -22,7 +22,8 @@ def make_units(spec: dict[str, int]) -> list[dict]:
             "title": title,
             "cards": [
                 {"english": f"en-{tag}{i}", "dutch": f"nl-{tag}{i}", "type": "word",
-                 "example_nl": f"Voorbeeld {tag}{i}."}
+                 "example_nl": f"Ik zeg nl-{tag}{i} vandaag.",
+                 "example_en": f"I say en-{tag}{i} today."}
                 for i in range(1, count + 1)
             ],
         })

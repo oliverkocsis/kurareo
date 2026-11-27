@@ -112,6 +112,7 @@ def parse_dataset(path: Path) -> dict:
                     "dutch": dutch,
                     "type": ctype,
                     "example_nl": _opt_str(card.get("example_nl")),
+                    "example_en": _opt_str(card.get("example_en")),
                     "forms": _opt_str(card.get("forms")),
                 }
             )
@@ -181,12 +182,13 @@ def _import_dataset(conn: sqlite3.Connection, data: dict, report: LoadReport) ->
                 continue
             seen_cards.add(cid)
             conn.execute(
-                "INSERT INTO cards(id, unit_id, position, english, dutch, type, example_nl, forms, retired) "
-                "VALUES (?,?,?,?,?,?,?,?,0) "
+                "INSERT INTO cards(id, unit_id, position, english, dutch, type, example_nl, example_en, forms, retired) "
+                "VALUES (?,?,?,?,?,?,?,?,?,0) "
                 "ON CONFLICT(id) DO UPDATE SET unit_id=excluded.unit_id, position=excluded.position, "
                 "english=excluded.english, dutch=excluded.dutch, type=excluded.type, "
-                "example_nl=excluded.example_nl, forms=excluded.forms, retired=0",
-                (cid, uid, c_pos, card["english"], card["dutch"], card["type"], card["example_nl"], card["forms"]),
+                "example_nl=excluded.example_nl, example_en=excluded.example_en, forms=excluded.forms, retired=0",
+                (cid, uid, c_pos, card["english"], card["dutch"], card["type"], card["example_nl"],
+                 card["example_en"], card["forms"]),
             )
             if cid in existing_cards:
                 report.cards_updated += 1

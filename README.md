@@ -2,14 +2,14 @@
 
 A local-first desktop app for practising English→Dutch vocabulary and phrases every day with spaced repetition. No account and no network needed. Your progress stays on your computer.
 
-Status: early development (0.1.0). Runs on macOS, Windows and Linux.
+Status: early development (0.2.0). Runs on macOS, Windows and Linux.
 
 ## What it does
 
-- Teaches a fixed curriculum, one focus unit per day, with new cards mixed into reviews of earlier ones.
-- Practises every card in both directions (EN→NL and NL→EN), scheduled separately with SM-2.
+- Teaches a fixed curriculum, one focus unit per day, with new cards in a fixed batch of 5 that stays until every word is verified, mixed into reviews of earlier ones.
+- Practises every card in both directions (EN→NL and NL→EN), scheduled separately with FSRS.
 - Checks typed answers, tolerating typos and missing accents.
-- Sessions have no fixed length. A daily time goal and a daily new-card limit are configurable targets.
+- Sessions have no fixed length. The daily time goal is configurable.
 - Works fully offline and starts fast. Everything is saved after each review.
 - Designed for one learner. Sync, multi-user support, gamification (streaks, badges, points), reminders, grammar lessons and AI-generated cards are out of scope.
 

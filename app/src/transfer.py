@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,7 +18,7 @@ from . import __version__
 from .settings import Settings, load_settings, save_settings
 
 FORMAT = "daily-dutch-export"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # 2: FSRS stability and difficulty replace SM-2 ease
 
 
 class TransferError(ValueError):
@@ -33,6 +33,16 @@ class ImportReport:
     skipped: int = 0
 
 
+def _memory(s: dict) -> tuple[float, float]:
+    """FSRS (stability, difficulty); version 1 exports used SM-2, so convert those."""
+    if "stability" in s:
+        return float(s["stability"]), float(s["difficulty"])
+    interval = float(s["interval_days"])
+    if interval < 1:
+        return 0.0, 0.0
+    return interval, min(10.0, max(1.0, 5.3 + (2.5 - float(s["ease"])) * 3.3))
+
+
 def export_data(conn: sqlite3.Connection) -> dict:
     def rows(sql: str) -> list[dict]:
         return [dict(r) for r in conn.execute(sql)]
@@ -44,7 +54,7 @@ def export_data(conn: sqlite3.Connection) -> dict:
         "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "settings": asdict(load_settings(conn)),
         "review_state": rows(
-            "SELECT rs.card_id, c.english, c.dutch, rs.direction, rs.ease, rs.interval_days, rs.due_at, "
+            "SELECT rs.card_id, c.english, c.dutch, rs.direction, rs.stability, rs.difficulty, rs.interval_days, rs.due_at, "
             "rs.reps, rs.lapses, rs.last_reviewed_at FROM review_state rs JOIN cards c ON c.id = rs.card_id "
             "WHERE rs.due_at IS NOT NULL ORDER BY rs.card_id, rs.direction"
         ),
@@ -76,17 +86,17 @@ def import_data(conn: sqlite3.Connection, data: dict) -> ImportReport:
             conn.execute("DELETE FROM review_log")
             conn.execute("DELETE FROM daily_session")
             conn.execute(
-                "UPDATE review_state SET ease=2.5, interval_days=0, due_at=NULL, reps=0, lapses=0, "
-                "last_reviewed_at=NULL"
+                "UPDATE review_state SET stability=0, difficulty=0, interval_days=0, due_at=NULL, reps=0, "
+                "lapses=0, last_reviewed_at=NULL"
             )
             for s in data.get("review_state", []):
                 if s.get("card_id") not in cards:
                     report.skipped += 1
                     continue
                 conn.execute(
-                    "UPDATE review_state SET ease=?, interval_days=?, due_at=?, reps=?, lapses=?, "
+                    "UPDATE review_state SET stability=?, difficulty=?, interval_days=?, due_at=?, reps=?, lapses=?, "
                     "last_reviewed_at=? WHERE card_id=? AND direction=?",
-                    (float(s["ease"]), float(s["interval_days"]), s.get("due_at"), int(s["reps"]),
+                    (*_memory(s), float(s["interval_days"]), s.get("due_at"), int(s["reps"]),
                      int(s["lapses"]), s.get("last_reviewed_at"), s["card_id"], s["direction"]),
                 )
                 report.states += 1
@@ -114,7 +124,8 @@ def import_data(conn: sqlite3.Connection, data: dict) -> ImportReport:
         raise TransferError(f"The export file is damaged: {exc}") from exc
     if isinstance(data.get("settings"), dict):
         try:
-            save_settings(conn, Settings(**data["settings"]))
+            known = {f.name for f in fields(Settings)}
+            save_settings(conn, Settings(**{k: v for k, v in data["settings"].items() if k in known}))
         except TypeError:
             pass
     return report

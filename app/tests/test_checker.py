@@ -85,3 +85,33 @@ def test_diff_marks_missing_and_extra_characters():
     result = check_answer("omat", "omdat", "nl")
     assert ("missing", "d") in result.diff
     assert "".join(t for op, t in result.diff if op != "extra") == "omdat"
+
+
+def test_sentence_ignores_case_punctuation_spacing_and_dashes():
+    from src.checker import check_sentence
+    expected = "Ik blijf thuis, omdat ik ziek ben."
+    for typed in ("ik blijf thuis omdat ik ziek ben", "IK BLIJF THUIS, OMDAT IK ZIEK BEN!!",
+                  "  Ik   blijf thuis ,omdat ik ziek ben . "):
+        assert check_sentence(typed, expected).status == Status.CORRECT
+    assert check_sentence("Zonne-energie is schoon.", "Zonne energie is schoon").status == Status.CORRECT
+    assert check_sentence("Hij zegt “ja” – echt.", 'Hij zegt "ja", echt.').status == Status.CORRECT
+    assert check_sentence("Hij pakt z’n jas.", "Hij pakt z'n jas.").status == Status.CORRECT
+
+
+def test_sentence_accents_optional_and_typos_almost():
+    from src.checker import check_sentence
+    assert check_sentence("Ze maakt snel carriere.", "Ze maakt snel carrière.").status == Status.CORRECT
+    almost = check_sentence("Ik blijf thuis, omdat ik zeik ben.", "Ik blijf thuis, omdat ik ziek ben.")
+    assert almost.status == Status.ALMOST
+
+
+def test_sentence_missing_words_or_wrong_order_are_wrong():
+    from src.checker import check_sentence
+    assert check_sentence("Ik blijf thuis.", "Ik blijf thuis, omdat ik ziek ben.").status == Status.WRONG
+    assert check_sentence("Ik ben ziek omdat thuis blijf ik.", "Ik blijf thuis, omdat ik ziek ben.").status == Status.WRONG
+    assert check_sentence("", "Ik blijf thuis.").status == Status.WRONG
+
+
+def test_sentence_article_is_not_special():
+    from src.checker import check_sentence
+    assert check_sentence("Hond blaft.", "De hond blaft.").status == Status.WRONG

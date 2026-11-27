@@ -7,6 +7,8 @@
 * ``a / b`` lists alternatives; parentheses mark optional words or hints, so both
   ``Daar ben ik het eens`` and ``Daar ben ik het niet mee eens`` match
   ``Daar ben ik het (niet) mee eens``.
+* Sentences (:func:`check_sentence`) are compared the same way, and additionally ignore
+  hyphens versus spaces and apostrophes, and allow one typo per ten characters.
 * English: a leading ``to``/``the``/``a``/``an`` is optional.
 * Dutch: a missing or wrong ``de``/``het`` makes an otherwise right noun "almost".
 """
@@ -172,6 +174,37 @@ def char_diff(typed: str, expected: str) -> list[tuple[str, str]]:
             if j2 > j1:
                 ops.append(("missing", expected[j1:j2]))
     return ops
+
+
+SENTENCE_CHARS_PER_TYPO = 10
+
+
+def normalize_sentence(text: str) -> str:
+    """Case, punctuation, quote and dash styles, apostrophes and spacing don't matter."""
+    text = unicodedata.normalize("NFC", text).translate(_QUOTES).casefold()
+    text = text.replace("-", " ").replace("'", "")
+    text = _PUNCT.sub(" ", text)
+    return _SPACES.sub(" ", text).strip()
+
+
+def check_sentence(typed: str, expected: str) -> CheckResult:
+    """Check a whole sentence typed from memory. Word order and missing words still count."""
+    typed_clean = typed.strip()
+    t, e = normalize_sentence(typed_clean), normalize_sentence(expected)
+    if not t:
+        return CheckResult(Status.WRONG, expected, typed_clean, "No answer given.", [("missing", expected)])
+    if t == e:
+        return CheckResult(Status.CORRECT, expected, typed_clean)
+    t_plain, e_plain = strip_diacritics(t), strip_diacritics(e)
+    if t_plain == e_plain:
+        return CheckResult(Status.CORRECT, expected, typed_clean,
+                           "Accents are optional, but note the spelling.",
+                           char_diff(typed_clean, expected))
+    distance = levenshtein(t_plain, e_plain)
+    diff = char_diff(typed_clean, expected)
+    if distance <= len(e_plain) // SENTENCE_CHARS_PER_TYPO:
+        return CheckResult(Status.ALMOST, expected, typed_clean, "Small typo.", diff)
+    return CheckResult(Status.WRONG, expected, typed_clean, "", diff)
 
 
 def check_answer(typed: str, expected: str, lang: str, strictness: str = "normal") -> CheckResult:

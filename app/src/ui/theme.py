@@ -97,8 +97,6 @@ def _stylesheet(c: Colors) -> str:
     }}
     QPushButton#nav {{ border: none; background: transparent; padding: 8px 14px; }}
     QPushButton#nav:checked {{ color: {c.accent}; font-weight: 600; }}
-    QPushButton#rating {{ font-size: 15px; padding: 10px 8px; min-width: 96px; }}
-    QPushButton#rating[suggested="true"] {{ border: 2px solid {c.accent}; font-weight: 600; }}
     QProgressBar {{
         border: none; border-radius: 4px; background: {c.alt_base}; max-height: 8px; text-align: center;
     }}

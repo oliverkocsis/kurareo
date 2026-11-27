@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3
 
 DIRECTIONS = ("en_nl", "nl_en")
 
@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS cards (
     dutch      TEXT NOT NULL,
     type       TEXT NOT NULL CHECK (type IN ('word', 'phrase')),
     example_nl TEXT,
+    example_en TEXT,  -- English translation of example_nl
     forms      TEXT,
     retired    INTEGER NOT NULL DEFAULT 0
 );
@@ -55,7 +56,9 @@ CREATE INDEX IF NOT EXISTS cards_unit ON cards(unit_id, position);
 CREATE TABLE IF NOT EXISTS review_state (
     card_id          TEXT NOT NULL REFERENCES cards(id),
     direction        TEXT NOT NULL CHECK (direction IN ('en_nl', 'nl_en')),
-    ease             REAL NOT NULL DEFAULT 2.5,
+    ease             REAL NOT NULL DEFAULT 2.5,  -- SM-2 leftover (schema 1), unused
+    stability        REAL NOT NULL DEFAULT 0,    -- FSRS: days until recall falls to 90%
+    difficulty       REAL NOT NULL DEFAULT 0,    -- FSRS: 1 easy .. 10 hard; 0 = no model yet
     interval_days    REAL NOT NULL DEFAULT 0,
     due_at           REAL,
     reps             INTEGER NOT NULL DEFAULT 0,
@@ -75,6 +78,14 @@ CREATE TABLE IF NOT EXISTS review_log (
     response_ms INTEGER
 );
 CREATE INDEX IF NOT EXISTS review_log_card ON review_log(card_id);
+
+-- The current batch of new cards. It stays the same until every card in it is verified
+-- (both directions answered right), so the learner always continues where they left off.
+CREATE TABLE IF NOT EXISTS batch_cards (
+    card_id  TEXT PRIMARY KEY REFERENCES cards(id),
+    position INTEGER NOT NULL,
+    recalled INTEGER NOT NULL DEFAULT 0  -- the recalls right after learning are done
+);
 
 CREATE TABLE IF NOT EXISTS daily_session (
     date            TEXT PRIMARY KEY,  -- local YYYY-MM-DD
@@ -107,3 +118,22 @@ def init_schema(conn: sqlite3.Connection) -> None:
             "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)",
             (str(SCHEMA_VERSION),),
         )
+        _migrate(conn)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Upgrade a schema-1 database (SM-2) to FSRS state, keeping each card's progress."""
+    if "example_en" not in {r[1] for r in conn.execute("PRAGMA table_info(cards)")}:
+        conn.execute("ALTER TABLE cards ADD COLUMN example_en TEXT")
+    columns = {r[1] for r in conn.execute("PRAGMA table_info(review_state)")}
+    if "stability" not in columns:
+        conn.execute("ALTER TABLE review_state ADD COLUMN stability REAL NOT NULL DEFAULT 0")
+        conn.execute("ALTER TABLE review_state ADD COLUMN difficulty REAL NOT NULL DEFAULT 0")
+        # Graduated cards: the SM-2 interval is a fair first guess for stability, and a low
+        # SM-2 ease maps to a high FSRS difficulty (ease 2.5 -> about 5.3, 1.3 -> 9.3).
+        conn.execute(
+            "UPDATE review_state SET stability = interval_days, "
+            "difficulty = MIN(10, MAX(1, 5.3 + (2.5 - ease) * 3.3)) "
+            "WHERE due_at IS NOT NULL AND interval_days >= 1"
+        )
+    conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))

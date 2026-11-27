@@ -1,4 +1,9 @@
-"""Learner settings, stored as JSON values in the ``settings`` table."""
+"""Learner settings, stored as JSON values in the ``settings`` table.
+
+Only a few things are the learner's choice. Everything about *how* to learn (batch size,
+how many reviews come between new words, answer strictness, target retention) is fixed
+in code so that the app decides.
+"""
 
 from __future__ import annotations
 
@@ -7,30 +12,25 @@ import sqlite3
 from dataclasses import asdict, dataclass, fields
 from typing import Optional
 
-from .checker import STRICTNESS_LEVELS
-
 THEMES = ("system", "light", "dark")
+GOAL_STEP = 5  # the daily goal moves in 5-minute steps
+GOAL_MAX = 600
 
 
 @dataclass
 class Settings:
     # None: every level that has a dataset. Otherwise a list of "language/LEVEL" keys.
     active_levels: Optional[list[str]] = None
-    daily_goal_minutes: Optional[int] = 30  # None: off
-    new_cards_per_day: Optional[int] = 15  # None: off (no limit)
-    reviews_per_new: int = 2  # mix: up to this many due reviews after each new card
-    strictness: str = "normal"
+    daily_goal_minutes: int = 30  # always on; changed in steps of GOAL_STEP
     theme: str = "system"
 
     def validated(self) -> "Settings":
         s = Settings(**asdict(self))
-        if s.daily_goal_minutes is not None:
-            s.daily_goal_minutes = max(1, int(s.daily_goal_minutes))
-        if s.new_cards_per_day is not None:
-            s.new_cards_per_day = max(0, int(s.new_cards_per_day))
-        s.reviews_per_new = max(0, int(s.reviews_per_new))
-        if s.strictness not in STRICTNESS_LEVELS:
-            s.strictness = "normal"
+        try:
+            minutes = int(s.daily_goal_minutes)
+        except (TypeError, ValueError):  # an old "off" (null) or damaged value
+            minutes = 30
+        s.daily_goal_minutes = min(GOAL_MAX, max(GOAL_STEP, round(minutes / GOAL_STEP) * GOAL_STEP))
         if s.theme not in THEMES:
             s.theme = "system"
         if s.active_levels is not None:

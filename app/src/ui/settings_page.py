@@ -9,15 +9,10 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
 
-from ..settings import Settings
+from ..settings import GOAL_MAX, GOAL_STEP, Settings
 from ..store import Store
 from .widgets import label
 
-STRICTNESS = [
-    ("lenient", "Lenient: more typos count as almost correct"),
-    ("normal", "Normal: small typos count as almost correct"),
-    ("strict", "Strict: no typos, and accents must be right"),
-]
 THEMES = [("system", "Follow the system"), ("light", "Light"), ("dark", "Dark")]
 
 
@@ -47,27 +42,11 @@ class SettingsScreen(QWidget):
         form.addRow("Active levels", levels_holder)
         self.level_checks: dict[str, QCheckBox] = {}
 
-        self.goal_on = QCheckBox("On")
         self.goal_minutes = QSpinBox()
-        self.goal_minutes.setRange(1, 600)
+        self.goal_minutes.setRange(GOAL_STEP, GOAL_MAX)
+        self.goal_minutes.setSingleStep(GOAL_STEP)
         self.goal_minutes.setSuffix(" min")
-        form.addRow("Daily time goal", self._pair(self.goal_on, self.goal_minutes))
-
-        self.limit_on = QCheckBox("Limit")
-        self.limit_value = QSpinBox()
-        self.limit_value.setRange(0, 500)
-        self.limit_value.setSuffix(" cards")
-        form.addRow("New cards per day", self._pair(self.limit_on, self.limit_value))
-
-        self.ratio = QSpinBox()
-        self.ratio.setRange(0, 10)
-        self.ratio.setSuffix(" reviews")
-        form.addRow("After each new card, up to", self.ratio)
-
-        self.strictness = QComboBox()
-        for key, text in STRICTNESS:
-            self.strictness.addItem(text, key)
-        form.addRow("Typing strictness", self.strictness)
+        form.addRow("Daily time goal", self.goal_minutes)
 
         self.theme = QComboBox()
         for key, text in THEMES:
@@ -90,23 +69,8 @@ class SettingsScreen(QWidget):
         root.addLayout(row)
         root.addStretch(1)
 
-        for w in (self.goal_on, self.limit_on):
-            w.toggled.connect(self._save)
-        for w in (self.goal_minutes, self.limit_value, self.ratio):
-            w.valueChanged.connect(self._save)
-        for w in (self.strictness, self.theme):
-            w.currentIndexChanged.connect(self._save)
-
-    @staticmethod
-    def _pair(check: QCheckBox, spin: QSpinBox) -> QWidget:
-        holder = QWidget()
-        lay = QHBoxLayout(holder)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(check)
-        lay.addWidget(spin)
-        lay.addStretch(1)
-        check.toggled.connect(spin.setEnabled)
-        return holder
+        self.goal_minutes.valueChanged.connect(self._save)
+        self.theme.currentIndexChanged.connect(self._save)
 
     def set_db_path(self, path: str) -> None:
         self.db_label.setText(f"Saved automatically after every review in {path}")
@@ -132,14 +96,7 @@ class SettingsScreen(QWidget):
         if not levels:
             self.levels_box.addWidget(label("No datasets found.", "muted"))
 
-        self.goal_on.setChecked(s.daily_goal_minutes is not None)
-        self.goal_minutes.setValue(s.daily_goal_minutes or 30)
-        self.goal_minutes.setEnabled(s.daily_goal_minutes is not None)
-        self.limit_on.setChecked(s.new_cards_per_day is not None)
-        self.limit_value.setValue(15 if s.new_cards_per_day is None else s.new_cards_per_day)
-        self.limit_value.setEnabled(s.new_cards_per_day is not None)
-        self.ratio.setValue(s.reviews_per_new)
-        self.strictness.setCurrentIndex(max(0, self.strictness.findData(s.strictness)))
+        self.goal_minutes.setValue(s.daily_goal_minutes)
         self.theme.setCurrentIndex(max(0, self.theme.findData(s.theme)))
         self._loading = False
 
@@ -151,10 +108,7 @@ class SettingsScreen(QWidget):
         new = replace(
             self.store.settings,
             active_levels=None if all_levels else chosen,
-            daily_goal_minutes=self.goal_minutes.value() if self.goal_on.isChecked() else None,
-            new_cards_per_day=self.limit_value.value() if self.limit_on.isChecked() else None,
-            reviews_per_new=self.ratio.value(),
-            strictness=self.strictness.currentData(),
+            daily_goal_minutes=self.goal_minutes.value(),
             theme=self.theme.currentData(),
         )
         saved: Settings = self.store.save_settings(new)

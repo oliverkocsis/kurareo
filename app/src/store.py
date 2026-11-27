@@ -41,6 +41,7 @@ class Card:
     type: str
     example_nl: Optional[str]
     forms: Optional[str]
+    example_en: Optional[str] = None  # English translation of example_nl
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,14 @@ class Daily:
 
 
 @dataclass(frozen=True)
+class BatchEntry:
+    card: Card
+    introduced: bool  # shown in Learn
+    recalled: bool  # the recalls right after learning are done
+    verified: bool  # answered right in both directions (graduated)
+
+
+@dataclass(frozen=True)
 class UnitProgress:
     unit: Unit
     total: int
@@ -67,17 +76,17 @@ class UnitProgress:
     learned: int
 
 
-_CARD_COLS = "c.id, c.unit_id, c.position, c.english, c.dutch, c.type, c.example_nl, c.forms"
-_STATE_COLS = "rs.direction, rs.ease, rs.interval_days, rs.due_at, rs.reps, rs.lapses, rs.last_reviewed_at"
+_CARD_COLS = "c.id, c.unit_id, c.position, c.english, c.dutch, c.type, c.example_nl, c.forms, c.example_en"
+_STATE_COLS = "rs.direction, rs.stability, rs.difficulty, rs.interval_days, rs.due_at, rs.reps, rs.lapses, rs.last_reviewed_at"
 
 
 def _card(row: sqlite3.Row) -> Card:
     return Card(row["id"], row["unit_id"], row["position"], row["english"], row["dutch"],
-                row["type"], row["example_nl"], row["forms"])
+                row["type"], row["example_nl"], row["forms"], row["example_en"])
 
 
 def _state(row: sqlite3.Row) -> CardState:
-    return CardState(row["ease"], row["interval_days"], row["due_at"], row["reps"], row["lapses"],
+    return CardState(row["stability"], row["difficulty"], row["interval_days"], row["due_at"], row["reps"], row["lapses"],
                      row["last_reviewed_at"])
 
 
@@ -155,22 +164,56 @@ class Store:
         ).fetchone()
         return _unit(row) if row else None
 
+    # Cards that were never introduced and are not reserved by the current batch.
+    _UNUSED = (
+        "c.retired = 0 AND NOT EXISTS "
+        "(SELECT 1 FROM review_state rs WHERE rs.card_id = c.id AND rs.due_at IS NOT NULL) "
+        "AND NOT EXISTS (SELECT 1 FROM batch_cards b WHERE b.card_id = c.id)"
+    )
+
     def unintroduced_counts(self) -> dict[str, int]:
         rows = self.conn.execute(
-            "SELECT c.unit_id, COUNT(*) FROM cards c WHERE c.retired = 0 AND NOT EXISTS "
-            "(SELECT 1 FROM review_state rs WHERE rs.card_id = c.id AND rs.due_at IS NOT NULL) "
-            "GROUP BY c.unit_id"
+            f"SELECT c.unit_id, COUNT(*) FROM cards c WHERE {self._UNUSED} GROUP BY c.unit_id"
         ).fetchall()
         return {r[0]: r[1] for r in rows}
 
     def next_new_card(self, unit_id: str) -> Optional[Card]:
         row = self.conn.execute(
-            f"SELECT {_CARD_COLS} FROM cards c WHERE c.unit_id = ? AND c.retired = 0 AND NOT EXISTS "
-            "(SELECT 1 FROM review_state rs WHERE rs.card_id = c.id AND rs.due_at IS NOT NULL) "
+            f"SELECT {_CARD_COLS} FROM cards c WHERE c.unit_id = ? AND {self._UNUSED} "
             "ORDER BY c.position LIMIT 1",
             (unit_id,),
         ).fetchone()
         return _card(row) if row else None
+
+    # ------------------------------------------------------------------- batch
+    def batch(self) -> list[BatchEntry]:
+        """The current batch in order (cards of inactive levels and retired cards are left out)."""
+        active, keys = self._active_sql()
+        rows = self.conn.execute(
+            f"SELECT {_CARD_COLS}, b.recalled, "
+            "(SELECT COUNT(*) FROM review_state rs WHERE rs.card_id = c.id AND rs.due_at IS NOT NULL) AS introduced, "
+            "(SELECT COUNT(*) FROM review_state rs WHERE rs.card_id = c.id AND rs.due_at IS NOT NULL "
+            " AND rs.interval_days >= 1) AS graduated "
+            "FROM batch_cards b JOIN cards c ON c.id = b.card_id JOIN units u ON u.id = c.unit_id "
+            f"WHERE c.retired = 0 AND u.retired = 0 AND {active} ORDER BY b.position",
+            keys,
+        ).fetchall()
+        return [BatchEntry(_card(r), r["introduced"] > 0, bool(r["recalled"]), r["graduated"] >= len(DIRECTIONS))
+                for r in rows]
+
+    def add_to_batch(self, card_id: str) -> None:
+        with self.conn:
+            position = self.conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM batch_cards").fetchone()[0]
+            self.conn.execute("INSERT OR IGNORE INTO batch_cards(card_id, position) VALUES (?, ?)",
+                              (card_id, position))
+
+    def clear_batch(self) -> None:
+        with self.conn:
+            self.conn.execute("DELETE FROM batch_cards")
+
+    def mark_recalled(self, card_id: str) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE batch_cards SET recalled = 1 WHERE card_id = ?", (card_id,))
 
     def card(self, card_id: str) -> Optional[Card]:
         row = self.conn.execute(f"SELECT {_CARD_COLS} FROM cards c WHERE c.id = ?", (card_id,)).fetchone()
@@ -201,7 +244,7 @@ class Store:
             "rs.due_at <= ?", (now,),
             "(rs.interval_days < 1) DESC, "
             "CASE WHEN rs.interval_days < 1 THEN rs.due_at END ASC, "
-            f"CAST(rs.due_at / {DAY} AS INTEGER) ASC, rs.ease ASC, rs.lapses DESC, rs.due_at ASC",
+            f"CAST(rs.due_at / {DAY} AS INTEGER) ASC, rs.difficulty DESC, rs.lapses DESC, rs.due_at ASC",
             limit,
         )
 
@@ -211,7 +254,7 @@ class Store:
 
     def soonest_entries(self, now: float, limit: int = 50) -> list[DueEntry]:
         """Introduced cards that aren't due yet, soonest first (for extra practice)."""
-        return self._query_entries("rs.due_at > ?", (now,), "rs.due_at ASC, rs.ease ASC", limit)
+        return self._query_entries("rs.due_at > ?", (now,), "rs.due_at ASC, rs.difficulty DESC", limit)
 
     def due_count(self, now: float) -> int:
         active, keys = self._active_sql()
@@ -242,9 +285,9 @@ class Store:
         """Save the new state, the log entry and today's counters in one transaction."""
         with self.conn:
             self.conn.execute(
-                "UPDATE review_state SET ease=?, interval_days=?, due_at=?, reps=?, lapses=?, "
+                "UPDATE review_state SET stability=?, difficulty=?, interval_days=?, due_at=?, reps=?, lapses=?, "
                 "last_reviewed_at=? WHERE card_id=? AND direction=?",
-                (state.ease, state.interval_days, state.due_at, state.reps, state.lapses,
+                (state.stability, state.difficulty, state.interval_days, state.due_at, state.reps, state.lapses,
                  state.last_reviewed_at, card_id, direction),
             )
             self.conn.execute(

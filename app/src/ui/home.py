@@ -105,18 +105,10 @@ class HomeScreen(QWidget):
                 self.focus_bar.show()
 
         self.due_value.setText(str(store.due_count(now)))
-        limit = settings.new_cards_per_day
-        self.new_value.setText(
-            f"{daily.new_cards_added} / {limit}" if limit is not None else str(daily.new_cards_added)
-        )
+        self.new_value.setText(str(daily.new_cards_added))
         minutes = daily.seconds_active // 60
         goal = settings.daily_goal_minutes
-        if goal:
-            self.time_value.setText(f"{minutes} / {goal} min")
-            self.goal_bar.setRange(0, goal * 60)
-            self.goal_bar.setValue(min(goal * 60, daily.seconds_active))
-            self.goal_bar.show()
-        else:
-            self.time_value.setText(f"{minutes} min")
-            self.goal_bar.hide()
+        self.time_value.setText(f"{minutes} / {goal} min")
+        self.goal_bar.setRange(0, goal * 60)
+        self.goal_bar.setValue(min(goal * 60, daily.seconds_active))
         self.practice.setFocus()
