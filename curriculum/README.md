@@ -1,8 +1,26 @@
-# Language Levels from A1 to C2
+# Curriculum
 
 This guide shows what you can do in a foreign language at each level, what to learn next and how to check your progress. It follows the Common European Framework of Reference (CEFR) and applies to any language.
 
-Each language has its own folder with one page per level (`<language>/a1.md` to `<language>/c2.md`).
+Each language has its own folder with one subfolder per level (`a1` to `c2`):
+
+```text
+<language>/
+  a1/
+    level.md        what you can do, what to study, self-check
+    vocabulary.md   the expected words for this level, grouped by theme
+  a2/
+  ...
+  c2/
+```
+
+### Vocabulary rules
+
+- **Cumulative:** each level assumes you know every word from the lower levels.
+- **No repetition:** a word appears only at the level where it is first expected. Higher pages list only new words.
+- **Homonyms:** a spelling with a different meaning or word class can appear again.
+- **Format:** nouns show their article where the language has one, verbs are infinitives and each entry has a short English gloss.
+- **Scope:** the lists cover core words, not complete dictionaries. Learn the rest from reading and listening.
 
 ## The six levels
 
