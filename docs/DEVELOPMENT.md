@@ -17,7 +17,8 @@ For what the app does, see [PRODUCT.md](PRODUCT.md). For installation and quick 
 - Scheduling is isolated in `scheduler.py` as pure functions, independent of the UI and storage. See [Scheduling](#scheduling) under Components.
 - The learner never grades themselves; the rating comes from the answer check (see [Scheduling](#scheduling)).
 - Launch should take under 2 seconds. The review screen must work without a mouse and support light and dark themes.
-- Out of scope: sync across devices, multi-user support, gamification, reminders, grammar lessons, AI-generated cards.
+- Content generation (the [daily content pipeline](#daily-content-pipeline)) is a separate, explicit, offline step the learner runs between sessions; the app itself never calls out to a model or the network at runtime. See [PRODUCT.md](PRODUCT.md#scope) for what's in and out of scope.
+- Out of scope: sync across devices, multi-user support, gamification, reminders, grammar lessons, any network access during a practice session.
 
 ## Components
 
@@ -37,11 +38,33 @@ app/
     ui/              PySide6 screens: home, review, curriculum, settings
   tests/             pytest suite for the non-UI logic
 curriculum/          read-only datasets and level guides (see curriculum/README.md)
+  daily/             generated daily-content datasets, one folder per date (see Daily content pipeline below)
+pipeline/            daily content generation pipeline, run manually and separately from the app (see below)
 ```
 
 ### Curriculum import
 
-The first start creates the database and imports every `curriculum/*/*/dataset.yaml` from the repository root. Later starts re-import a dataset only when its file hash has changed. New cards are added and text is updated by card id without touching review state or history. The loader derives a stable card id from level, unit title, `dutch` and `english`, so changing any of those creates a new card. Datasets for levels other than B1 don't exist yet and are added in the same format.
+The first start creates the database and imports every `curriculum/**/dataset.yaml` from the repository root, both the fixed hand-written datasets and any generated `curriculum/daily/<date>/dataset.yaml` files. Later starts re-import a dataset only when its file hash has changed. New cards are added and text is updated by card id without touching review state or history. The loader derives a stable card id from level, unit title, `dutch` and `english`, so changing any of those creates a new card. Datasets for levels other than B1 don't exist yet and are added in the same format.
+
+### Daily content pipeline
+
+`pipeline/daily.sh` generates one day's daily-content dataset from a real news article, independent of and run separately from the app itself (the app only ever reads the `curriculum/daily/<date>/dataset.yaml` it produces; it never shells out or calls a model at runtime). Run manually, typically once a day:
+
+```sh
+pipeline/daily.sh                      # today
+pipeline/daily.sh 2026-12-01           # a specific date, regenerating it if it already exists
+pipeline/daily.sh --articles 2         # more than one source article for the day
+```
+
+Three stages, each a separate step so a later stage can't silently compensate for an earlier one's mistakes:
+
+1. **Download** (`pipeline/lib/download.py`, stdlib only) fetches article(s) from the NOS.nl general-news RSS feed, skipping URLs already recorded in `curriculum/daily/.used-urls` so a regeneration doesn't repeat an earlier day's source.
+2. **Generate** (`codex exec` against `pipeline/lib/generate.md`) turns the raw article plus the B1 vocabulary/level reference into a draft `dataset.yaml`: an adapted reading passage and `vocab`-type cards.
+3. **Verify** (`codex exec` against `pipeline/lib/verify.md`, a separate Codex invocation from generation) checks Dutch correctness, translation accuracy, B1 level fit, and that the source and reading are grounded in the real article rather than fabricated; it corrects what it can and removes what it can't verify.
+
+All three stages run in a `mktemp` directory outside the repository's git root — the Codex `workspace-write` sandbox grants write access to the whole enclosing git repository when its working directory sits inside one (not just the directory passed to `-C`), so keeping that scratch directory outside the repo keeps each stage's blast radius to its own files. Only `curriculum/daily/<date>/dataset.yaml` is ever copied back into the repository, and only after it has been re-parsed with the app's own `loader.parse_dataset` (not just the verify stage's self-report) — a dataset that fails to load is never published. The scratch directory's path is printed at the end of a run and is safe to delete.
+
+The exercise-type set is deliberately minimal for now (`vocab` only, matching the existing `word`/`phrase` card shape). More types (comprehension questions, cloze, etc.) are proposed as candidates and added one at a time in later increments, each its own small addition to `CARD_TYPES` and this dataset format — not committed to a full set up front.
 
 ### Scheduling
 
@@ -102,13 +125,36 @@ units:
     cards:
       - english: "because"
         dutch: "omdat"
-        type: "word"            # word | phrase
+        type: "word"            # word | phrase | vocab
         example_nl: "Ik blijf thuis, omdat ik ziek ben."   # optional
         example_en: "I stay at home because I am ill."      # optional: English translation of example_nl
         forms: "wachtte, heeft gewacht"                    # optional: noun plural, or verb imperfect + perfect
 ```
 
 Datasets have no ids. Unit order and card order in the file become `position`.
+
+**Daily-content units** (generated by `pipeline/daily.sh`, see [Daily content pipeline](#daily-content-pipeline) below) live in separate files at `curriculum/daily/<date>/dataset.yaml`, picked up by the same loader (`find_datasets` globs `curriculum/**/dataset.yaml`). A daily unit adds two unit-level fields, both required together:
+
+```yaml
+level: B1
+language: nl
+units:
+  - title: "Daily: 2026-12-01 — Short Dutch title"
+    source:                                       # required on a daily unit; omit entirely on a hand-written one
+      title: "Original article title"
+      url: "https://nos.nl/l/..."
+      published_at: "Tue, 1 Dec 2026 21:56:09 +0100"
+    reading: |                                     # required alongside source: the adapted B1 passage
+      Een aangepaste, leesbare tekst op B1-niveau...
+    cards:
+      - english: "request"
+        dutch: "het verzoek"
+        type: "vocab"                              # first of the generated exercise types; more follow incrementally
+        example_nl: "De advocaten dienen het verzoek in bij de rechter."
+        example_en: "The lawyers file the request with the judge."
+```
+
+`source` is all-or-nothing: `loader.parse_dataset` rejects a unit whose `source` block is present but missing `title`, `url`, or `published_at`, rather than loading it with a blank or partial attribution. `source` and `reading` are both `None` on every existing hand-written unit; they only exist on pipeline-generated ones. The `units.source_title`, `units.source_url`, `units.source_published_at`, and `units.reading` columns hold them (nullable, added by a `_migrate` step for pre-existing databases).
 
 ### Export format
 

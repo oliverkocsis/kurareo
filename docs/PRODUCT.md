@@ -8,7 +8,7 @@ Learning vocabulary in a new language requires frequent, well-timed review. Gene
 
 ### Target Users
 
-A single learner practising English→Dutch vocabulary and phrases daily, who wants a fixed, well-sequenced curriculum rather than a tool for building their own.
+A single learner practising English→Dutch vocabulary and phrases daily, who wants a ready-made curriculum that keeps growing from real, current content rather than a tool for building their own deck by hand.
 
 ### Existing Alternatives
 
@@ -20,7 +20,7 @@ A ready-made, leveled Dutch curriculum with spaced repetition that runs entirely
 
 ### Solution
 
-A local-first desktop app that presents one focus unit per day from a fixed curriculum, introduces new cards in small batches, tests each card in both directions, checks typed answers, and reschedules reviews with FSRS based on how well the learner actually recalls each card.
+A local-first desktop app that presents one focus unit per day from a growing curriculum, introduces new cards in small batches, tests each card in both directions, checks typed answers, and reschedules reviews with FSRS based on how well the learner actually recalls each card.
 
 ### Success Criteria
 
@@ -28,11 +28,15 @@ The learner can practise daily with no setup beyond installing the app, never lo
 
 ### Scope
 
-In scope: daily practice sessions, a fixed leveled curriculum, spaced repetition scheduling, typed-answer checking, local data storage with export/import, and desktop packaging for macOS, Windows and Linux.
+In scope: daily practice sessions, a leveled curriculum that combines a fixed hand-written dataset with AI-generated daily content, spaced repetition scheduling, typed-answer checking, local data storage with export/import, and desktop packaging for macOS, Windows and Linux.
 
-Out of scope: accounts, sync across devices, multi-user support, gamification (streaks, badges, points), reminders, grammar lessons, and AI-generated cards.
+Out of scope: accounts, sync across devices, multi-user support, gamification (streaks, badges, points), reminders, and grammar lessons.
 
 Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) have curriculum guides in [curriculum/README.md](../curriculum/README.md) and get datasets later.
+
+### Daily content pipeline
+
+Alongside the fixed B1 dataset, a separate offline pipeline (run manually by the learner, typically once a day, outside the app) downloads a real Dutch news article, adapts it into a B1-level reading passage, generates vocabulary/expression cards from it, and verifies the result with AI before it's added as its own curriculum unit. This is how the deck grows past the fixed curriculum over time, grounded in real current content rather than only a pre-written list. See [DEVELOPMENT.md](DEVELOPMENT.md#daily-content-pipeline) for how it works.
 
 ## Features
 
@@ -96,7 +100,7 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 
 ## Non-functional Requirements
 
-- Works fully offline; no account or network access required after installation.
+- Practice sessions work fully offline; no account or network access required to use the app day to day. The separate [daily content pipeline](#daily-content-pipeline) is an explicit, manually-run step between sessions and does need network access to download an article and generate content; the app itself never calls out to a model or the network while the learner is practising.
 - Launch takes under 2 seconds.
 - The review screen works without a mouse and supports light and dark themes.
 - Runs on macOS, Windows and Linux.

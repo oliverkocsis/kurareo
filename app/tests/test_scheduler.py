@@ -122,7 +122,9 @@ def test_migration_converts_sm2_rows(tmp_path):
     conn = connect(path)
     conn.execute("ALTER TABLE review_state DROP COLUMN stability")
     conn.execute("ALTER TABLE review_state DROP COLUMN difficulty")
-    conn.execute("INSERT INTO units VALUES ('u','nl','B1','U',0,0)")
+    conn.execute(
+        "INSERT INTO units(id, language, level, title, position, retired) VALUES ('u','nl','B1','U',0,0)"
+    )
     conn.execute("ALTER TABLE cards DROP COLUMN example_en")
     conn.execute("INSERT INTO cards(id, unit_id, position, english, dutch, type) VALUES ('c','u',0,'e','d','word')")
     conn.execute("INSERT INTO review_state(card_id, direction, ease, interval_days, due_at, reps) "

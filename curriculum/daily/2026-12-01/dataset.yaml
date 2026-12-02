@@ -1,0 +1,62 @@
+level: B1
+language: nl
+units:
+  - title: "Daily: 2026-12-01 — EU-missie gaat aan boord van verdacht schip"
+    source:
+      title: "EU-missie entert voor het eerst vermoedelijk schip van Russische schaduwvloot"
+      url: "https://nos.nl/l/2641890"
+      published_at: "Tue, 1 Dec 2026 22:56:28 +0100"
+    reading: |
+      De EU-missie Atalanta is aan boord gegaan van een verdacht schip. Dat meldt Kaja Kallas, die namens de EU spreekt over het beleid tegenover andere landen. Volgens Kallas gebeurde dat in de Arabische Zee en voer het schip zonder vlag. Voor de missie was het de eerste keer dat ze aan boord ging van een schip dat waarschijnlijk bij de Russische schaduwvloot hoort.
+
+      Die vloot bestaat uit tankers die Russische olie vervoeren. Westerse landen hebben maatregelen genomen om de Russische oliehandel te beperken. Die maatregelen heten sancties. Met deze schepen kan Rusland toch olie blijven verkopen aan andere landen. De tankers zijn vaak verouderd en er is weinig toezicht op. Volgens het Britse persbureau Reuters hebben Europese landen sinds het begin van dit jaar al meer dan tien verdachte tankers van deze vloot in beslag genomen.
+
+      Op vrijdag 4 december overleggen Europese ministers in Parijs over nieuwe maatregelen tegen de vloot, meldt Reuters. Frankrijk en het Verenigd Koninkrijk leiden het overleg. De ministers willen onder meer bespreken of het mogelijk is om vaker aan boord van zulke schepen te gaan en ze te controleren.
+
+      De EU kijkt ook naar strengere maatregelen tegen landen die verdachte tankers registreren. Dat betekent dat die landen de schepen officieel inschrijven. De EU denkt ook na over strengere maatregelen tegen bedrijven die de Russische oliehandel steunen met geld of helpen met het vervoer. Op X schrijft Kallas dat de EU steeds harder optreedt tegen de Russische schaduwvloot.
+    cards:
+      - english: "to go aboard"
+        dutch: "aan boord gaan"
+        type: "vocab"
+        example_nl: "De inspecteurs gaan aan boord om het schip te controleren."
+        example_en: "The inspectors go aboard to inspect the ship."
+        forms: "ging aan boord, is aan boord gegaan"
+      - english: "suspicious"
+        dutch: "verdacht"
+        type: "vocab"
+        example_nl: "De EU-missie is aan boord gegaan van een verdacht schip."
+        example_en: "The EU mission boarded a suspicious ship."
+      - english: "outdated"
+        dutch: "verouderd"
+        type: "vocab"
+        example_nl: "De tankers zijn vaak verouderd."
+        example_en: "The tankers are often outdated."
+      - english: "to seize"
+        dutch: "in beslag nemen"
+        type: "vocab"
+        example_nl: "Volgens Reuters hebben Europese landen meer dan tien verdachte tankers in beslag genomen."
+        example_en: "According to Reuters, European countries have seized more than ten suspicious tankers."
+        forms: "nam in beslag, heeft in beslag genomen"
+      - english: "to hold talks"
+        dutch: "overleggen"
+        type: "vocab"
+        example_nl: "De ministers overleggen vrijdag in Parijs over nieuwe maatregelen."
+        example_en: "The ministers will hold talks in Paris on Friday about new measures."
+        forms: "overlegde, heeft overlegd"
+      - english: "measure"
+        dutch: "de maatregel"
+        type: "vocab"
+        example_nl: "De ministers gaan nieuwe maatregelen tegen de vloot bespreken."
+        example_en: "The ministers are going to discuss new measures against the fleet."
+        forms: "de maatregelen"
+      - english: "among other things"
+        dutch: "onder meer"
+        type: "vocab"
+        example_nl: "De ministers willen onder meer bespreken of de schepen vaker gecontroleerd kunnen worden."
+        example_en: "Among other things, the ministers want to discuss whether the ships can be inspected more often."
+      - english: "to register"
+        dutch: "registreren"
+        type: "vocab"
+        example_nl: "De EU kijkt naar strengere maatregelen tegen landen die verdachte tankers registreren."
+        example_en: "The EU is considering stricter measures against countries that register suspicious tankers."
+        forms: "registreerde, heeft geregistreerd"

@@ -30,12 +30,16 @@ CREATE TABLE IF NOT EXISTS datasets (
 );
 
 CREATE TABLE IF NOT EXISTS units (
-    id       TEXT PRIMARY KEY,
-    language TEXT NOT NULL,
-    level    TEXT NOT NULL,
-    title    TEXT NOT NULL,
-    position INTEGER NOT NULL,
-    retired  INTEGER NOT NULL DEFAULT 0  -- no longer in the dataset
+    id                   TEXT PRIMARY KEY,
+    language             TEXT NOT NULL,
+    level                TEXT NOT NULL,
+    title                TEXT NOT NULL,
+    position             INTEGER NOT NULL,
+    retired              INTEGER NOT NULL DEFAULT 0,  -- no longer in the dataset
+    source_title         TEXT,  -- daily-content units only: original article title
+    source_url           TEXT,  -- daily-content units only: original article url
+    source_published_at  TEXT,  -- daily-content units only: original article publish date
+    reading              TEXT   -- daily-content units only: adapted reading passage
 );
 
 CREATE TABLE IF NOT EXISTS cards (
@@ -44,7 +48,7 @@ CREATE TABLE IF NOT EXISTS cards (
     position   INTEGER NOT NULL,
     english    TEXT NOT NULL,
     dutch      TEXT NOT NULL,
-    type       TEXT NOT NULL CHECK (type IN ('word', 'phrase')),
+    type       TEXT NOT NULL CHECK (type IN ('word', 'phrase', 'vocab')),
     example_nl TEXT,
     example_en TEXT,  -- English translation of example_nl
     forms      TEXT,
@@ -118,22 +122,77 @@ def init_schema(conn: sqlite3.Connection) -> None:
             "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)",
             (str(SCHEMA_VERSION),),
         )
-        _migrate(conn)
+    # Runs outside the transaction above: toggling PRAGMA foreign_keys has no
+    # effect inside an active transaction, and the cards-table rebuild below needs it off.
+    _migrate(conn)
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
     """Upgrade a schema-1 database (SM-2) to FSRS state, keeping each card's progress."""
-    if "example_en" not in {r[1] for r in conn.execute("PRAGMA table_info(cards)")}:
-        conn.execute("ALTER TABLE cards ADD COLUMN example_en TEXT")
-    columns = {r[1] for r in conn.execute("PRAGMA table_info(review_state)")}
-    if "stability" not in columns:
-        conn.execute("ALTER TABLE review_state ADD COLUMN stability REAL NOT NULL DEFAULT 0")
-        conn.execute("ALTER TABLE review_state ADD COLUMN difficulty REAL NOT NULL DEFAULT 0")
-        # Graduated cards: the SM-2 interval is a fair first guess for stability, and a low
-        # SM-2 ease maps to a high FSRS difficulty (ease 2.5 -> about 5.3, 1.3 -> 9.3).
-        conn.execute(
-            "UPDATE review_state SET stability = interval_days, "
-            "difficulty = MIN(10, MAX(1, 5.3 + (2.5 - ease) * 3.3)) "
-            "WHERE due_at IS NOT NULL AND interval_days >= 1"
-        )
-    conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
+    with conn:
+        if "example_en" not in {r[1] for r in conn.execute("PRAGMA table_info(cards)")}:
+            conn.execute("ALTER TABLE cards ADD COLUMN example_en TEXT")
+    _allow_vocab_card_type(conn)  # own transaction: needs foreign_keys off, see below
+    with conn:
+        unit_columns = {r[1] for r in conn.execute("PRAGMA table_info(units)")}
+        for col in ("source_title", "source_url", "source_published_at", "reading"):
+            if col not in unit_columns:
+                conn.execute(f"ALTER TABLE units ADD COLUMN {col} TEXT")
+        columns = {r[1] for r in conn.execute("PRAGMA table_info(review_state)")}
+        if "stability" not in columns:
+            conn.execute("ALTER TABLE review_state ADD COLUMN stability REAL NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE review_state ADD COLUMN difficulty REAL NOT NULL DEFAULT 0")
+            # Graduated cards: the SM-2 interval is a fair first guess for stability, and a low
+            # SM-2 ease maps to a high FSRS difficulty (ease 2.5 -> about 5.3, 1.3 -> 9.3).
+            conn.execute(
+                "UPDATE review_state SET stability = interval_days, "
+                "difficulty = MIN(10, MAX(1, 5.3 + (2.5 - ease) * 3.3)) "
+                "WHERE due_at IS NOT NULL AND interval_days >= 1"
+            )
+        conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
+
+
+def _allow_vocab_card_type(conn: sqlite3.Connection) -> None:
+    """Widen the ``cards.type`` CHECK constraint to include 'vocab', if still on the old one.
+
+    SQLite can't alter a CHECK constraint in place, so this rebuilds the table:
+    a fresh table with the new constraint, copy every row across, drop the old
+    table, rename. All existing card ids, review state foreign keys and indexes
+    are preserved since ``review_state``/``review_log`` key on ``card_id`` text,
+    not a SQLite internal rowid tied to the old table.
+    """
+    (sql,) = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='cards'"
+    ).fetchone()
+    if "'vocab'" in sql:
+        return
+    fk_was_on = conn.execute("PRAGMA foreign_keys").fetchone()[0]
+    conn.execute("PRAGMA foreign_keys = OFF")  # review_state/review_log reference cards(id); must be outside any transaction
+    try:
+        with conn:
+            conn.execute(
+                """
+                CREATE TABLE cards_new (
+                    id         TEXT PRIMARY KEY,
+                    unit_id    TEXT NOT NULL REFERENCES units(id),
+                    position   INTEGER NOT NULL,
+                    english    TEXT NOT NULL,
+                    dutch      TEXT NOT NULL,
+                    type       TEXT NOT NULL CHECK (type IN ('word', 'phrase', 'vocab')),
+                    example_nl TEXT,
+                    example_en TEXT,
+                    forms      TEXT,
+                    retired    INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
+            conn.execute(
+                "INSERT INTO cards_new(id, unit_id, position, english, dutch, type, example_nl, example_en, forms, retired) "
+                "SELECT id, unit_id, position, english, dutch, type, example_nl, example_en, forms, retired FROM cards"
+            )
+            conn.execute("DROP TABLE cards")
+            conn.execute("ALTER TABLE cards_new RENAME TO cards")
+            conn.execute("CREATE INDEX IF NOT EXISTS cards_unit ON cards(unit_id, position)")
+    finally:
+        if fk_was_on:
+            conn.execute("PRAGMA foreign_keys = ON")

@@ -82,3 +82,104 @@ def test_repository_b1_dataset_loads(tmp_path):
     assert not report.warnings
     assert conn.execute("SELECT COUNT(*) FROM units WHERE level='B1'").fetchone()[0] == 13
     assert report.cards_added > 600
+
+
+def _daily_unit(**overrides) -> dict:
+    unit = {
+        "title": "Daily: 2026-12-01 — Test article",
+        "source": {"title": "Test article", "url": "https://nos.nl/l/1", "published_at": "Tue, 1 Dec 2026"},
+        "reading": "Een korte Nederlandse tekst.",
+        "cards": [{"english": "example", "dutch": "voorbeeld", "type": "vocab",
+                   "example_nl": "Dit is een voorbeeld.", "example_en": "This is an example."}],
+    }
+    unit.update(overrides)
+    return unit
+
+
+def test_daily_unit_with_source_and_reading_loads(tmp_path, curriculum):
+    write_dataset(curriculum, "daily", "B1", [_daily_unit()])
+    conn = connect(tmp_path / "db.sqlite3")
+    report = sync_curriculum(conn, curriculum)
+    assert not report.warnings
+    row = conn.execute(
+        "SELECT source_title, source_url, source_published_at, reading FROM units "
+        "WHERE title LIKE 'Daily:%'"
+    ).fetchone()
+    assert row["source_title"] == "Test article"
+    assert row["source_url"] == "https://nos.nl/l/1"
+    assert row["source_published_at"] == "Tue, 1 Dec 2026"
+    assert row["reading"] == "Een korte Nederlandse tekst."
+    vocab_card = conn.execute("SELECT type FROM cards WHERE dutch='voorbeeld'").fetchone()
+    assert vocab_card["type"] == "vocab"
+
+
+def test_partial_source_is_rejected(tmp_path, curriculum):
+    unit = _daily_unit(source={"title": "Test article", "url": "https://nos.nl/l/1"})  # missing published_at
+    write_dataset(curriculum, "daily", "B1", [unit])
+    conn = connect(tmp_path / "db.sqlite3")
+    report = sync_curriculum(conn, curriculum)
+    assert len(report.warnings) == 1
+    assert "source" in report.warnings[0]
+    assert conn.execute("SELECT COUNT(*) FROM units WHERE title LIKE 'Daily:%'").fetchone()[0] == 0
+
+
+def test_unit_without_source_or_reading_is_unaffected(tmp_path, curriculum):
+    # The existing fixed-curriculum fixture has no source/reading; both columns stay NULL.
+    conn = connect(tmp_path / "db.sqlite3")
+    sync_curriculum(conn, curriculum)
+    row = conn.execute("SELECT source_title, reading FROM units LIMIT 1").fetchone()
+    assert row["source_title"] is None
+    assert row["reading"] is None
+
+
+def test_vocab_type_allowed_after_migrating_pre_vocab_database(tmp_path):
+    """A database created before 'vocab' existed has the old CHECK (type IN ('word','phrase'))
+    baked into the table; re-opening it must widen the constraint without losing data."""
+    import sqlite3
+
+    path = tmp_path / "old.sqlite3"
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        """
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE units (
+            id TEXT PRIMARY KEY, language TEXT NOT NULL, level TEXT NOT NULL,
+            title TEXT NOT NULL, position INTEGER NOT NULL, retired INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE cards (
+            id TEXT PRIMARY KEY, unit_id TEXT NOT NULL REFERENCES units(id), position INTEGER NOT NULL,
+            english TEXT NOT NULL, dutch TEXT NOT NULL,
+            type TEXT NOT NULL CHECK (type IN ('word', 'phrase')),
+            example_nl TEXT, forms TEXT, retired INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE review_state (
+            card_id TEXT NOT NULL REFERENCES cards(id), direction TEXT NOT NULL,
+            ease REAL NOT NULL DEFAULT 2.5, interval_days REAL NOT NULL DEFAULT 0,
+            due_at REAL, reps INTEGER NOT NULL DEFAULT 0, lapses INTEGER NOT NULL DEFAULT 0,
+            last_reviewed_at REAL, PRIMARY KEY (card_id, direction)
+        );
+        """
+    )
+    conn.execute("INSERT INTO units(id, language, level, title, position) VALUES ('u','nl','B1','U',0)")
+    conn.execute(
+        "INSERT INTO cards(id, unit_id, position, english, dutch, type) VALUES ('c','u',0,'e','d','word')"
+    )
+    conn.execute(
+        "INSERT INTO review_state(card_id, direction, interval_days, due_at, reps, lapses) "
+        "VALUES ('c','en_nl',20,1,3,1)"
+    )
+    conn.commit()
+    conn.close()
+
+    conn = connect(path)  # re-opening runs _migrate, including the cards table rebuild
+    # pre-existing row and its review state survive the rebuild
+    row = conn.execute("SELECT type FROM cards WHERE id='c'").fetchone()
+    assert row["type"] == "word"
+    state = conn.execute("SELECT interval_days, reps, lapses FROM review_state WHERE card_id='c'").fetchone()
+    assert (state["interval_days"], state["reps"], state["lapses"]) == (20, 3, 1)
+    # the widened constraint now accepts 'vocab'
+    conn.execute(
+        "INSERT INTO cards(id, unit_id, position, english, dutch, type) VALUES ('c2','u',1,'e2','d2','vocab')"
+    )
+    conn.commit()
+    assert conn.execute("SELECT type FROM cards WHERE id='c2'").fetchone()["type"] == "vocab"

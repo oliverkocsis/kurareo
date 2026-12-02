@@ -22,7 +22,7 @@ from .db import DIRECTIONS
 log = logging.getLogger(__name__)
 
 LEVEL_ORDER = ("A1", "A2", "B1", "B2", "C1", "C2")
-CARD_TYPES = ("word", "phrase")
+CARD_TYPES = ("word", "phrase", "vocab")
 
 try:  # libyaml is several times faster when available
     _YamlLoader = yaml.CSafeLoader
@@ -65,7 +65,7 @@ def card_id(language: str, level: str, unit_title: str, dutch: str, english: str
 
 
 def find_datasets(curriculum_dir: Path) -> list[Path]:
-    return sorted(Path(curriculum_dir).glob("*/*/dataset.yaml"))
+    return sorted(Path(curriculum_dir).glob("**/dataset.yaml"))
 
 
 def file_hash(path: Path) -> str:
@@ -97,6 +97,8 @@ def parse_dataset(path: Path) -> dict:
         title = str((unit or {}).get("title", "")).strip()
         if not title:
             raise DatasetError(f"{path}: unit #{u_idx + 1} has no title")
+        source = _parse_source(path, title, unit.get("source"))
+        reading = _opt_str(unit.get("reading"))
         cards = []
         for c_idx, card in enumerate(unit.get("cards") or []):
             english = str(card.get("english", "")).strip()
@@ -116,8 +118,29 @@ def parse_dataset(path: Path) -> dict:
                     "forms": _opt_str(card.get("forms")),
                 }
             )
-        units.append({"title": title, "cards": cards})
+        units.append({"title": title, "cards": cards, "source": source, "reading": reading})
     return {"level": level, "language": language, "units": units}
+
+
+def _parse_source(path: Path, unit_title: str, raw) -> dict | None:
+    """Validate a unit's optional ``source`` block (daily-content units only).
+
+    A ``source`` is all-or-nothing: once present it must have every field, so a
+    partially-fabricated or truncated source block fails the import instead of
+    silently loading with a blank attribution.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise DatasetError(f"{path}: {unit_title!r} 'source' must be a mapping")
+    title = _opt_str(raw.get("title"))
+    url = _opt_str(raw.get("url"))
+    published_at = _opt_str(raw.get("published_at"))
+    if not (title and url and published_at):
+        raise DatasetError(
+            f"{path}: {unit_title!r} 'source' needs title, url and published_at"
+        )
+    return {"title": title, "url": url, "published_at": published_at}
 
 
 def sync_curriculum(
@@ -168,10 +191,15 @@ def _import_dataset(conn: sqlite3.Connection, data: dict, report: LoadReport) ->
             report.warnings.append(f"{language}/{level}: duplicate unit title {unit['title']!r} skipped")
             continue
         seen_units.add(uid)
+        source = unit.get("source") or {}
         conn.execute(
-            "INSERT INTO units(id, language, level, title, position, retired) VALUES (?,?,?,?,?,0) "
-            "ON CONFLICT(id) DO UPDATE SET title=excluded.title, position=excluded.position, retired=0",
-            (uid, language, level, unit["title"], u_pos),
+            "INSERT INTO units(id, language, level, title, position, retired, "
+            "source_title, source_url, source_published_at, reading) VALUES (?,?,?,?,?,0,?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET title=excluded.title, position=excluded.position, retired=0, "
+            "source_title=excluded.source_title, source_url=excluded.source_url, "
+            "source_published_at=excluded.source_published_at, reading=excluded.reading",
+            (uid, language, level, unit["title"], u_pos,
+             source.get("title"), source.get("url"), source.get("published_at"), unit.get("reading")),
         )
         for c_pos, card in enumerate(unit["cards"]):
             cid = card_id(language, level, unit["title"], card["dutch"], card["english"])
