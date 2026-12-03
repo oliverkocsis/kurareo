@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 from src.scheduler import DAY, Rating
-from src.session import BATCH_SIZE, MAX_REVIEWS_BETWEEN_NEW, ItemKind, Pause, PracticeSession
+from src.session import BATCH_SIZE, MAX_REVIEWS_BETWEEN_NEW, ItemKind, Pause, PracticeSession, SessionStage
 
 
 def configure(store, **kw):
@@ -304,3 +304,107 @@ def test_active_time_is_stored_per_day_and_survives_reopening(store, clock):
     reopened = type(store)(store.conn, clock=clock)
     assert reopened.daily(reopened.today(clock() - DAY)).seconds_active == 155
     assert reopened.daily(reopened.today()).seconds_active == 60
+
+
+# ---------------------------------------------------------- daily content session
+def drain_understand(session, store, answer="right"):
+    """Run Remember (nothing due) through Understand, answering every exercise card.
+
+    Returns (seen understand items, the first item of the next stage already fetched by
+    the transition, since ``next_item`` both advances the stage and returns its first item).
+    """
+    seen = []
+    for _ in range(60):
+        item = session.next_item()
+        if item is None or item.kind == ItemKind.IMPROVE:
+            return seen, item
+        if item.kind == ItemKind.READING:
+            session.mark_read(item)
+        elif item.kind == ItemKind.UNDERSTAND:
+            seen.append(item)
+            typed = item.answer if answer == "right" else "totally wrong answer"
+            session.answer(item, session.check(item, typed))
+        else:
+            raise AssertionError(f"unexpected item kind in Remember/Understand: {item.kind}")
+    raise AssertionError("Understand did not finish")
+
+
+def test_daily_unit_runs_remember_then_understand_then_improve(daily_store, clock):
+    session = PracticeSession(daily_store)
+    assert session.stage == SessionStage.REMEMBER
+    # nothing is due yet on a brand new daily unit: Remember is skipped straight away
+    first = session.next_item()
+    assert session.stage == SessionStage.UNDERSTAND
+    assert first.kind == ItemKind.READING
+
+    session.mark_read(first)
+    kinds_and_types = []
+    while session.stage == SessionStage.UNDERSTAND:
+        item = session.next_item()
+        if item is None:
+            break
+        kinds_and_types.append(item.card.type)
+        session.answer(item, session.check(item, item.answer))
+    assert sorted(kinds_and_types) == ["cloze", "comprehension", "vocab"]
+    # everything was answered correctly: Improve has nothing to surface and is skipped
+    assert session.stage is None
+    assert daily_store.daily(daily_store.today()).stage is None
+
+
+def test_remember_serves_due_reviews_before_understand_starts(daily_store, clock):
+    session = PracticeSession(daily_store)
+    # Simulate an earlier review of this unit's card that is now due again (one direction only).
+    card = daily_store.cards_in_order(session.focus.id)[0]
+    daily_store.introduce_card(card.id, clock(), daily_store.today())
+    with daily_store.conn:
+        daily_store.conn.execute(
+            "UPDATE review_state SET stability=3, difficulty=5, interval_days=3, reps=2, due_at=? "
+            "WHERE card_id=? AND direction='en_nl'",
+            (clock() - DAY, card.id),
+        )
+        daily_store.conn.execute("UPDATE review_state SET due_at=NULL WHERE card_id=? AND direction='nl_en'",
+                                 (card.id,))
+    session = PracticeSession(daily_store)
+    assert session.stage == SessionStage.REMEMBER
+    item = session.next_item()
+    assert item.kind == ItemKind.REVIEW and item.card.id == card.id
+    session.rate(item, Rating.GOOD)
+    nxt = session.next_item()
+    assert session.stage == SessionStage.UNDERSTAND
+    assert nxt.kind == ItemKind.READING
+
+
+def test_understand_card_is_scheduled_through_fsrs_like_any_other_card(daily_store, clock):
+    session = PracticeSession(daily_store)
+    reading = session.next_item()
+    session.mark_read(reading)
+    item = session.next_item()
+    assert item.kind == ItemKind.UNDERSTAND
+    before = daily_store.get_state(item.card.id, "en_nl")
+    assert not before.introduced
+    session.answer(item, session.check(item, item.answer))
+    after = daily_store.get_state(item.card.id, "en_nl")
+    assert after.introduced and after.interval_days >= 1  # graduated on a correct first answer
+    assert daily_store.daily(daily_store.today()).new_cards_added == 1
+
+
+def test_improve_surfaces_only_missed_understand_items_without_double_scheduling(daily_store, clock):
+    session = PracticeSession(daily_store)
+    missed, item = drain_understand(session, daily_store, answer="wrong")
+    assert session.stage == SessionStage.IMPROVE
+    improve_items = []
+    while item is not None and item.kind == ItemKind.IMPROVE:
+        improve_items.append(item)
+        before = daily_store.get_state(item.card.id, "en_nl")
+        session.answer(item, session.check(item, item.answer))
+        after = daily_store.get_state(item.card.id, "en_nl")
+        assert after == before  # a correction doesn't change the schedule a second time
+        item = session.next_item()
+    assert {i.card.id for i in improve_items} == {i.card.id for i in missed}
+
+
+def test_non_daily_unit_keeps_the_generic_batch_flow(store, clock):
+    session = PracticeSession(store)
+    assert session.stage is None
+    item = session.next_item()
+    assert item.kind == ItemKind.NEW

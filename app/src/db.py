@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 DIRECTIONS = ("en_nl", "nl_en")
 
@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS cards (
     position   INTEGER NOT NULL,
     english    TEXT NOT NULL,
     dutch      TEXT NOT NULL,
-    type       TEXT NOT NULL CHECK (type IN ('word', 'phrase', 'vocab')),
+    type       TEXT NOT NULL CHECK (type IN ('word', 'phrase', 'vocab', 'comprehension', 'cloze')),
     example_nl TEXT,
     example_en TEXT,  -- English translation of example_nl
     forms      TEXT,
@@ -96,7 +96,8 @@ CREATE TABLE IF NOT EXISTS daily_session (
     focus_unit_id   TEXT REFERENCES units(id),
     seconds_active  INTEGER NOT NULL DEFAULT 0,
     cards_reviewed  INTEGER NOT NULL DEFAULT 0,
-    new_cards_added INTEGER NOT NULL DEFAULT 0
+    new_cards_added INTEGER NOT NULL DEFAULT 0,
+    stage           TEXT  -- daily-content session stage: remember | understand | improve; NULL outside one
 );
 """
 
@@ -132,12 +133,15 @@ def _migrate(conn: sqlite3.Connection) -> None:
     with conn:
         if "example_en" not in {r[1] for r in conn.execute("PRAGMA table_info(cards)")}:
             conn.execute("ALTER TABLE cards ADD COLUMN example_en TEXT")
-    _allow_vocab_card_type(conn)  # own transaction: needs foreign_keys off, see below
+    _widen_card_type_check(conn)  # own transaction: needs foreign_keys off, see below
     with conn:
         unit_columns = {r[1] for r in conn.execute("PRAGMA table_info(units)")}
         for col in ("source_title", "source_url", "source_published_at", "reading"):
             if col not in unit_columns:
                 conn.execute(f"ALTER TABLE units ADD COLUMN {col} TEXT")
+        daily_columns = {r[1] for r in conn.execute("PRAGMA table_info(daily_session)")}
+        if "stage" not in daily_columns:
+            conn.execute("ALTER TABLE daily_session ADD COLUMN stage TEXT")
         columns = {r[1] for r in conn.execute("PRAGMA table_info(review_state)")}
         if "stability" not in columns:
             conn.execute("ALTER TABLE review_state ADD COLUMN stability REAL NOT NULL DEFAULT 0")
@@ -152,8 +156,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
 
 
-def _allow_vocab_card_type(conn: sqlite3.Connection) -> None:
-    """Widen the ``cards.type`` CHECK constraint to include 'vocab', if still on the old one.
+def _widen_card_type_check(conn: sqlite3.Connection) -> None:
+    """Widen the ``cards.type`` CHECK constraint to the current full set, if not already.
 
     SQLite can't alter a CHECK constraint in place, so this rebuilds the table:
     a fresh table with the new constraint, copy every row across, drop the old
@@ -164,7 +168,7 @@ def _allow_vocab_card_type(conn: sqlite3.Connection) -> None:
     (sql,) = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='cards'"
     ).fetchone()
-    if "'vocab'" in sql:
+    if "'cloze'" in sql:
         return
     fk_was_on = conn.execute("PRAGMA foreign_keys").fetchone()[0]
     conn.execute("PRAGMA foreign_keys = OFF")  # review_state/review_log reference cards(id); must be outside any transaction
@@ -178,7 +182,7 @@ def _allow_vocab_card_type(conn: sqlite3.Connection) -> None:
                     position   INTEGER NOT NULL,
                     english    TEXT NOT NULL,
                     dutch      TEXT NOT NULL,
-                    type       TEXT NOT NULL CHECK (type IN ('word', 'phrase', 'vocab')),
+                    type       TEXT NOT NULL CHECK (type IN ('word', 'phrase', 'vocab', 'comprehension', 'cloze')),
                     example_nl TEXT,
                     example_en TEXT,
                     forms      TEXT,

@@ -22,7 +22,7 @@ from .db import DIRECTIONS
 log = logging.getLogger(__name__)
 
 LEVEL_ORDER = ("A1", "A2", "B1", "B2", "C1", "C2")
-CARD_TYPES = ("word", "phrase", "vocab")
+CARD_TYPES = ("word", "phrase", "vocab", "comprehension", "cloze")
 
 try:  # libyaml is several times faster when available
     _YamlLoader = yaml.CSafeLoader

@@ -96,10 +96,12 @@ class HomeScreen(QWidget):
             progress = next((p for p in store.unit_progress() if p.unit.id == focus.id), None)
             self.focus_title.setText(f"{focus.title}")
             if progress:
-                self.focus_detail.setText(
-                    f"{focus.level} · unit {focus.position + 1} · "
-                    f"{progress.introduced} of {progress.total} cards introduced"
+                detail = (
+                    f"Today's article: {focus.source_title}" if focus.is_daily_content and focus.source_title
+                    else f"{focus.level} · unit {focus.position + 1} · "
+                         f"{progress.introduced} of {progress.total} cards introduced"
                 )
+                self.focus_detail.setText(detail)
                 self.focus_bar.setRange(0, max(1, progress.total))
                 self.focus_bar.setValue(progress.introduced)
                 self.focus_bar.show()

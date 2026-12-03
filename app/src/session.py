@@ -39,6 +39,21 @@ class ItemKind(str, Enum):
     EXAMPLE = "example"  # translate the whole example sentence into Dutch (not scheduled)
     REVIEW = "review"  # spaced-repetition test
     EXTRA = "extra"  # practice ahead of schedule
+    READING = "reading"  # Understand: the unit's reading passage, shown once, not scored
+    UNDERSTAND = "understand"  # Understand: a comprehension/cloze/vocab card, scored on first exposure
+    IMPROVE = "improve"  # Improve: retype a corrected version of an item missed during Understand
+
+
+class SessionStage(str, Enum):
+    """A daily-content unit's session: Remember, then Understand, then Improve.
+
+    Tracked per day in ``daily_session.stage``. ``None`` means no daily session is
+    running (either today's focus unit isn't daily content, or the stages already
+    ran to completion today) and ordinary review/extra practice applies.
+    """
+    REMEMBER = "remember"
+    UNDERSTAND = "understand"
+    IMPROVE = "improve"
 
 
 class Pause(str, Enum):
@@ -59,22 +74,28 @@ class Item:
     @property
     def scheduled(self) -> bool:
         """Whether the answer changes the card's schedule."""
-        return self.kind in (ItemKind.REVIEW, ItemKind.EXTRA)
+        return self.kind in (ItemKind.REVIEW, ItemKind.EXTRA, ItemKind.UNDERSTAND)
 
     @property
     def prompt(self) -> str:
         if self.kind == ItemKind.EXAMPLE:
             return self.card.example_en or ""
+        if self.kind in (ItemKind.UNDERSTAND, ItemKind.IMPROVE) and self.card.type in ("comprehension", "cloze"):
+            return self.card.english if self.card.type == "comprehension" else self.card.dutch
         return self.card.english if self.direction == "en_nl" else self.card.dutch
 
     @property
     def answer(self) -> str:
         if self.kind == ItemKind.EXAMPLE:
             return self.card.example_nl or ""
+        if self.kind in (ItemKind.UNDERSTAND, ItemKind.IMPROVE) and self.card.type in ("comprehension", "cloze"):
+            return self.card.dutch if self.card.type == "comprehension" else self.card.english
         return self.card.dutch if self.direction == "en_nl" else self.card.english
 
     @property
     def answer_lang(self) -> str:
+        if self.kind in (ItemKind.UNDERSTAND, ItemKind.IMPROVE) and self.card.type in ("comprehension", "cloze"):
+            return "nl"
         return "nl" if self.direction == "en_nl" else "en"
 
     @property
@@ -95,6 +116,11 @@ class PracticeSession:
         self.reviewed = 0
         self.introduced = 0
         self.focus: Optional[Unit] = None
+        self.stage: Optional[SessionStage] = None
+        self._daily_unit: Optional[Unit] = None  # today's daily-content unit, while a stage is running
+        self._understand_shown_reading = False
+        self._missed: list[Item] = []  # Understand items answered wrong or almost, for Improve
+        self._improve_queue: list[Item] = []
         self._resume()
 
     # ------------------------------------------------------------------ queue
@@ -129,7 +155,18 @@ class PracticeSession:
     def _resume(self) -> None:
         """Pick up where the learner left off: unfinished recalls after a word they just learned."""
         today = self.store.today(self.clock())
+        daily = self.store.daily(today)
         self.focus = current_focus(self.store, today)
+        starting_fresh = daily.focus_unit_id is None  # today's focus wasn't picked yet: first visit today
+        if daily.stage:
+            self.stage = SessionStage(daily.stage)
+            self._daily_unit = self.focus
+        elif starting_fresh and self.focus is not None and self.focus.is_daily_content:
+            self.stage = SessionStage.REMEMBER
+            self._daily_unit = self.focus
+            self.store.set_stage(today, self.stage.value)
+        if self.stage is not None:
+            return  # the daily session owns the queue; no generic batch
         for entry in self._ensure_batch(today):
             if entry.introduced and not entry.recalled:
                 self._pending.extend(self._recalls_for(entry.card))
@@ -141,11 +178,15 @@ class PracticeSession:
 
     def next_item(self) -> Optional[Item]:
         now = self.clock()
-        today = self.store.today(now)
         self.pause = None
         if self._pending:
             return replace(self._pending.pop(0), started_at=now)
+        if self.stage is not None:
+            return self._next_stage_item(now)
+        return self._next_generic_item(now)
 
+    def _next_generic_item(self, now: float) -> Optional[Item]:
+        today = self.store.today(now)
         batch = self._ensure_batch(today)
         waiting = next((e.card for e in batch if not e.introduced), None)
         due = self._pick(self.store.due_entries(now))
@@ -172,10 +213,67 @@ class PracticeSession:
         self.pause = Pause.OFFER_EXTRA if self.store.has_introduced() else Pause.DONE
         return None
 
+    # ------------------------------------------------------------ daily session
+    def _advance_stage(self, today: str, stage: Optional[SessionStage]) -> None:
+        self.stage = stage
+        self.store.set_stage(today, stage.value if stage else None)
+
+    def _next_stage_item(self, now: float) -> Optional[Item]:
+        today = self.store.today(now)
+        if self.stage == SessionStage.REMEMBER:
+            item = self._next_remember_item(now)
+            if item is not None:
+                return item
+            self._advance_stage(today, SessionStage.UNDERSTAND)
+            return self._next_stage_item(now)
+        if self.stage == SessionStage.UNDERSTAND:
+            item = self._next_understand_item(now)
+            if item is not None:
+                return item
+            self._advance_stage(today, SessionStage.IMPROVE)
+            self._improve_queue = list(self._missed)
+            self._missed = []
+            return self._next_stage_item(now)
+        if self.stage == SessionStage.IMPROVE:
+            if self._improve_queue:
+                item = self._improve_queue.pop(0)
+                return replace(item, kind=ItemKind.IMPROVE, started_at=now)
+            self._advance_stage(today, None)
+            return self._next_generic_item(now)
+        return None  # pragma: no cover - exhaustive stage handling above
+
+    def _next_remember_item(self, now: float) -> Optional[Item]:
+        """Today's existing due/extra logic, without introducing new batch cards."""
+        due = self._pick(self.store.due_entries(now))
+        if due is not None:
+            return Item(ItemKind.REVIEW, due.card, due.direction, due.state, now)
+        learning = self._pick(self.store.upcoming_learning(now))
+        if learning is not None:
+            return Item(ItemKind.REVIEW, learning.card, learning.direction, learning.state, now)
+        return None
+
+    def _next_understand_item(self, now: float) -> Optional[Item]:
+        assert self._daily_unit is not None
+        if not self._understand_shown_reading and self._daily_unit.reading:
+            return Item(ItemKind.READING, Card("", self._daily_unit.id, 0, "", "", "word", None, None),
+                        started_at=now)
+        cards = self.store.cards_in_order(self._daily_unit.id)
+        for card in cards:
+            if card.type not in ("vocab", "comprehension", "cloze"):
+                continue
+            if not self.store.get_state(card.id, "en_nl").introduced:
+                return Item(ItemKind.UNDERSTAND, card, "en_nl", started_at=now)
+        return None
+
     def start_extra_practice(self) -> None:
         self.extra_mode = True
 
     # ---------------------------------------------------------------- answers
+    def mark_read(self, item: Item) -> None:
+        """The learner has read Understand's reading passage; it isn't asked again this stage."""
+        assert item.kind == ItemKind.READING
+        self._understand_shown_reading = True
+
     def mark_introduced(self, item: Item) -> None:
         """The learner has seen a new card; it is tested later in the session."""
         now = self.clock()
@@ -208,7 +306,12 @@ class PracticeSession:
         don't change the schedule, and a missed word is asked once more straight away
         (a missed sentence is not: other translations can be right too). The card is
         tested for real a minute later, between the next new words.
+
+        Improve's corrections are a review of the same mistake, not a new graded attempt,
+        so they aren't scheduled either: correcting it doesn't double-count one miss as two.
         """
+        if item.kind == ItemKind.IMPROVE:
+            return None
         if not item.scheduled:
             if result.status == Status.WRONG and not item.retried and item.kind == ItemKind.RECALL:
                 self._pending.insert(0, replace(item, retried=True))
@@ -221,12 +324,17 @@ class PracticeSession:
              response_ms: Optional[int] = None, active_seconds: int = 0) -> CardState:
         now = self.clock()
         new_state = self._schedule(item, rating, now)
+        today = self.store.today(now)
         self.store.record_review(
             item.card.id, item.direction, new_state, rating,
-            result.status.value if result else "", response_ms, now, self.store.today(now),
+            result.status.value if result else "", response_ms, now, today,
             seconds=active_seconds,
         )
         self._last_card_id = item.card.id
+        if item.kind == ItemKind.UNDERSTAND and not item.state.introduced:
+            self.store.bump_new_card(today)
+            if result is not None and result.status != Status.CORRECT:
+                self._missed.append(item)
         if item.kind == ItemKind.EXTRA:
             self._extra_seen.add((item.card.id, item.direction))
         self.reviewed += 1

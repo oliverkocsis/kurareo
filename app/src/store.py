@@ -21,6 +21,10 @@ class Unit:
     level: str
     title: str
     position: int
+    source_title: Optional[str] = None
+    source_url: Optional[str] = None
+    source_published_at: Optional[str] = None
+    reading: Optional[str] = None
 
     @property
     def level_key(self) -> str:
@@ -29,6 +33,10 @@ class Unit:
     @property
     def sort_key(self) -> tuple:
         return (self.language, level_index(self.level), self.level, self.position)
+
+    @property
+    def is_daily_content(self) -> bool:
+        return self.reading is not None
 
 
 @dataclass(frozen=True)
@@ -58,6 +66,7 @@ class Daily:
     seconds_active: int = 0
     cards_reviewed: int = 0
     new_cards_added: int = 0
+    stage: Optional[str] = None  # daily-content session stage: remember | understand | improve
 
 
 @dataclass(frozen=True)
@@ -90,8 +99,12 @@ def _state(row: sqlite3.Row) -> CardState:
                      row["last_reviewed_at"])
 
 
+_UNIT_COLS = "id, language, level, title, position, source_title, source_url, source_published_at, reading"
+
+
 def _unit(row: sqlite3.Row) -> Unit:
-    return Unit(row["id"], row["language"], row["level"], row["title"], row["position"])
+    return Unit(row["id"], row["language"], row["level"], row["title"], row["position"],
+                row["source_title"], row["source_url"], row["source_published_at"], row["reading"])
 
 
 def local_date(ts: float) -> str:
@@ -148,7 +161,7 @@ class Store:
     # -------------------------------------------------------------------- units
     def units_in_order(self, *, active_only: bool = False) -> list[Unit]:
         rows = self.conn.execute(
-            "SELECT id, language, level, title, position FROM units WHERE retired = 0"
+            f"SELECT {_UNIT_COLS} FROM units WHERE retired = 0"
         ).fetchall()
         units = sorted((_unit(r) for r in rows), key=lambda u: u.sort_key)
         if active_only:
@@ -160,7 +173,7 @@ class Store:
         if not unit_id:
             return None
         row = self.conn.execute(
-            "SELECT id, language, level, title, position FROM units WHERE id = ?", (unit_id,)
+            f"SELECT {_UNIT_COLS} FROM units WHERE id = ?", (unit_id,)
         ).fetchone()
         return _unit(row) if row else None
 
@@ -300,10 +313,18 @@ class Store:
     # -------------------------------------------------------------------- daily
     def daily(self, date: str) -> Daily:
         row = self.conn.execute(
-            "SELECT date, focus_unit_id, seconds_active, cards_reviewed, new_cards_added "
+            "SELECT date, focus_unit_id, seconds_active, cards_reviewed, new_cards_added, stage "
             "FROM daily_session WHERE date = ?", (date,)
         ).fetchone()
         return Daily(*row) if row else Daily(date)
+
+    def set_stage(self, date: str, stage: Optional[str]) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO daily_session(date, stage) VALUES (?, ?) "
+                "ON CONFLICT(date) DO UPDATE SET stage = excluded.stage",
+                (date, stage),
+            )
 
     def _bump_daily(self, date: str, *, seconds: int = 0, reviewed: int = 0, new: int = 0) -> None:
         self.conn.execute(
@@ -313,6 +334,10 @@ class Store:
             "new_cards_added = new_cards_added + excluded.new_cards_added",
             (date, seconds, reviewed, new),
         )
+
+    def bump_new_card(self, date: str) -> None:
+        with self.conn:
+            self._bump_daily(date, new=1)
 
     def add_active_seconds(self, date: str, seconds: int) -> None:
         if seconds > 0:
@@ -348,6 +373,14 @@ class Store:
         ).fetchall()
         stats = {r["unit_id"]: (r["total"], r["introduced"], r["learned"]) for r in rows}
         return [UnitProgress(u, *stats.get(u.id, (0, 0, 0))) for u in self.units_in_order()]
+
+    def cards_in_order(self, unit_id: str) -> list[Card]:
+        """A unit's cards in dataset order, retired ones left out (for a daily-content pass)."""
+        rows = self.conn.execute(
+            f"SELECT {_CARD_COLS} FROM cards c WHERE c.unit_id = ? AND c.retired = 0 ORDER BY c.position",
+            (unit_id,),
+        ).fetchall()
+        return [_card(r) for r in rows]
 
     def unit_cards(self, unit_id: str) -> list[tuple[Card, dict[str, CardState]]]:
         rows = self.conn.execute(

@@ -30,6 +30,23 @@ def make_units(spec: dict[str, int]) -> list[dict]:
     return units
 
 
+def make_daily_unit(date: str = "2026-12-01", **overrides) -> dict:
+    """A daily-content unit: a reading passage plus comprehension/cloze/vocab cards."""
+    unit = {
+        "title": f"Daily: {date} — Test article",
+        "source": {"title": "Test article", "url": "https://nos.nl/l/1", "published_at": "Tue, 1 Dec 2026"},
+        "reading": "Een korte Nederlandse tekst over een belangrijk onderwerp.",
+        "cards": [
+            {"english": "example", "dutch": "voorbeeld", "type": "vocab",
+             "example_nl": "Dit is een voorbeeld.", "example_en": "This is an example."},
+            {"english": "What is the text about?", "dutch": "Een belangrijk onderwerp.", "type": "comprehension"},
+            {"english": "onderwerp", "dutch": "Dit is een belangrijk ___.", "type": "cloze"},
+        ],
+    }
+    unit.update(overrides)
+    return unit
+
+
 def write_dataset(root: Path, language_dir: str, level: str, units: list[dict], language: str = "nl") -> Path:
     path = root / language_dir / level.lower() / "dataset.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -68,5 +85,16 @@ def curriculum(tmp_path: Path) -> Path:
 def store(tmp_path: Path, curriculum: Path, clock: Clock) -> Store:
     conn = connect(tmp_path / "test.sqlite3")
     sync_curriculum(conn, curriculum)
+    yield Store(conn, clock=clock)
+    conn.close()
+
+
+@pytest.fixture
+def daily_store(tmp_path: Path, clock: Clock) -> Store:
+    """A curriculum made of just one daily-content unit (reading + comprehension/cloze/vocab)."""
+    root = tmp_path / "daily_curriculum"
+    write_dataset(root, "daily", "B1", [make_daily_unit()])
+    conn = connect(tmp_path / "daily_test.sqlite3")
+    sync_curriculum(conn, root)
     yield Store(conn, clock=clock)
     conn.close()

@@ -33,6 +33,7 @@ FLUSH_EVERY_SECONDS = 15
 
 class Phase(Enum):
     STUDY = auto()
+    READING = auto()
     ASK = auto()
     FEEDBACK = auto()
     PAUSED = auto()
@@ -280,6 +281,8 @@ class ReviewScreen(QWidget):
     def _enter(self) -> None:
         if self.phase == Phase.STUDY:
             self._continue_after_study()
+        elif self.phase == Phase.READING:
+            self._continue_after_reading()
         elif self.phase == Phase.FEEDBACK and self.result:
             self._continue_after_feedback()
         elif self.phase == Phase.PAUSED and self.extra_button.isVisible():
@@ -294,6 +297,8 @@ class ReviewScreen(QWidget):
             self._show_paused()
         elif self.item.kind == ItemKind.NEW:
             self._show_study(self.item)
+        elif self.item.kind == ItemKind.READING:
+            self._show_reading(self.item)
         else:
             self._show_question(self.item)
 
@@ -328,9 +333,29 @@ class ReviewScreen(QWidget):
         self.session.mark_introduced(self.item)
         self._next()
 
+    def _show_reading(self, item: Item) -> None:
+        unit = self.store.unit(item.card.unit_id)
+        self.mode_label.setText(f"Understand · {unit.source_title}" if unit and unit.source_title else "Understand")
+        self.prompt.setText("")
+        self.study_answer.setText(unit.reading if unit else "")
+        self.study_details.setText("")
+        self.study_details.setVisible(False)
+        self._show_page(0)
+        self._set_phase(Phase.READING)
+
+    def _continue_after_reading(self) -> None:
+        if self.phase != Phase.READING or not self.item or not self.session:
+            return
+        self.session.mark_read(self.item)
+        self._next()
+
     def _show_question(self, item: Item) -> None:
         if item.kind == ItemKind.EXAMPLE:
             self.mode_label.setText("Recall · translate the sentence into Dutch")
+        elif item.kind == ItemKind.UNDERSTAND:
+            self.mode_label.setText(f"Understand · {item.card.type}")
+        elif item.kind == ItemKind.IMPROVE:
+            self.mode_label.setText("Improve · correct it")
         else:
             kind = {ItemKind.EXTRA: "Extra practice", ItemKind.RECALL: "Recall"}.get(item.kind, "Review")
             self.mode_label.setText(f"{kind} · {item.direction_label}")

@@ -5,7 +5,7 @@ import yaml
 from src.db import connect
 from src.loader import card_id, sync_curriculum
 
-from .conftest import make_units, write_dataset
+from .conftest import make_daily_unit, make_units, write_dataset
 
 REPO_CURRICULUM = Path(__file__).resolve().parents[2] / "curriculum"
 
@@ -130,6 +130,41 @@ def test_unit_without_source_or_reading_is_unaffected(tmp_path, curriculum):
     row = conn.execute("SELECT source_title, reading FROM units LIMIT 1").fetchone()
     assert row["source_title"] is None
     assert row["reading"] is None
+
+
+def test_comprehension_and_cloze_round_trip_like_vocab(tmp_path, curriculum):
+    write_dataset(curriculum, "daily", "B1", [make_daily_unit()])
+    conn = connect(tmp_path / "db.sqlite3")
+    report = sync_curriculum(conn, curriculum)
+    assert not report.warnings
+    types = {r["type"] for r in conn.execute("SELECT type FROM cards WHERE unit_id IN "
+                                              "(SELECT id FROM units WHERE title LIKE 'Daily:%')")}
+    assert types == {"vocab", "comprehension", "cloze"}
+    comprehension = conn.execute("SELECT english, dutch FROM cards WHERE type='comprehension'").fetchone()
+    assert comprehension["english"] == "What is the text about?"
+    assert comprehension["dutch"] == "Een belangrijk onderwerp."
+    cloze = conn.execute("SELECT english, dutch FROM cards WHERE type='cloze'").fetchone()
+    assert cloze["dutch"] == "Dit is een belangrijk ___."
+    assert cloze["english"] == "onderwerp"
+
+
+def test_comprehension_and_cloze_load_without_reading_or_source(tmp_path, curriculum):
+    """Card types are independent of the unit-level source/reading fields."""
+    unit = {
+        "title": "Comprehension practice",
+        "cards": [
+            {"english": "What color is the sky?", "dutch": "Blauw.", "type": "comprehension"},
+            {"english": "blauw", "dutch": "De lucht is ___.", "type": "cloze"},
+        ],
+    }
+    write_dataset(curriculum, "dutch", "A2", [unit])
+    conn = connect(tmp_path / "db.sqlite3")
+    report = sync_curriculum(conn, curriculum)
+    assert not report.warnings
+    types = {r["type"] for r in conn.execute(
+        "SELECT type FROM cards c JOIN units u ON u.id = c.unit_id WHERE u.title = 'Comprehension practice'"
+    )}
+    assert types == {"comprehension", "cloze"}
 
 
 def test_vocab_type_allowed_after_migrating_pre_vocab_database(tmp_path):
