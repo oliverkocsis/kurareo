@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 DIRECTIONS = ("en_nl", "nl_en")
 
@@ -94,6 +94,49 @@ CREATE TABLE IF NOT EXISTS daily_session (
     cards_reviewed  INTEGER NOT NULL DEFAULT 0,
     new_cards_added INTEGER NOT NULL DEFAULT 0
 );
+
+-- Validated, immutable lesson payloads. The author can change approval without editing a payload.
+CREATE TABLE IF NOT EXISTS guided_versions (
+    lesson_id   TEXT NOT NULL,
+    version     INTEGER NOT NULL,
+    source      TEXT NOT NULL,
+    status      TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    PRIMARY KEY (lesson_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS guided_legacy_refs (
+    item_id TEXT PRIMARY KEY,
+    card_id TEXT NOT NULL REFERENCES cards(id)
+);
+
+-- Sessions may be restored before the matching trusted curriculum is installed.
+CREATE TABLE IF NOT EXISTS guided_sessions (
+    lesson_id    TEXT PRIMARY KEY,
+    version      INTEGER NOT NULL CHECK (version > 0),
+    fingerprint  TEXT NOT NULL,
+    recall       TEXT NOT NULL,
+    position     INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
+    draft        TEXT NOT NULL DEFAULT '',
+    hint_used    INTEGER NOT NULL DEFAULT 0 CHECK (hint_used IN (0, 1)),
+    started_at   REAL NOT NULL,
+    completed_at REAL
+);
+
+CREATE TABLE IF NOT EXISTS guided_attempts (
+    lesson_id       TEXT NOT NULL REFERENCES guided_sessions(lesson_id),
+    step_id         TEXT NOT NULL,
+    result          TEXT NOT NULL CHECK (result IN ('correct', 'almost', 'wrong', 'submitted', 'skipped')),
+    answer          TEXT,
+    skip_reason     TEXT,
+    hint_used       INTEGER NOT NULL CHECK (hint_used IN (0, 1)),
+    source_visible  INTEGER NOT NULL CHECK (source_visible IN (0, 1)),
+    modality        TEXT NOT NULL CHECK (modality IN ('typed', 'choice')),
+    timestamp       REAL NOT NULL,
+    response_ms     INTEGER NOT NULL CHECK (response_ms >= 0),
+    PRIMARY KEY (lesson_id, step_id)
+);
 """
 
 
@@ -113,7 +156,7 @@ def connect(path: Path | str) -> sqlite3.Connection:
 
 def init_schema(conn: sqlite3.Connection) -> None:
     with conn:
-        conn.executescript(SCHEMA)
+        conn.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
         conn.execute(
             "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)",
             (str(SCHEMA_VERSION),),

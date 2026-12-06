@@ -1,0 +1,147 @@
+# Example input for the validator. Use lessons.yaml as the filename in a test course.
+# When merging into an existing file, choose unique IDs and the next sequence.
+schema_version: 1
+language: nl
+level: B1
+band: mid
+
+competencies:
+  - id: competency.example_request
+    can_do_nl: Ik kan beleefd vragen of iemand komt helpen.
+    activity: interaction
+    cefr_mapping: B1 interaction in familiar situations (CEFR global scale).
+    evidence_nl: [De ontvanger begrijpt welk probleem is gemeld en wat er wordt gevraagd.]
+  - id: competency.example_read
+    can_do_nl: Ik kan de belangrijkste informatie uit een bericht halen.
+    activity: reception
+    cefr_mapping: B1 reception of clear input on familiar subjects (CEFR global scale).
+    evidence_nl: [De lezer weet of er al een afspraak is gemaakt.]
+
+learning_items:
+  - id: lex.example_verhuurder
+    type: lexical
+    text_nl: de verhuurder
+    gloss_en: landlord
+    priority: support
+    role: recycle
+    examples_nl: [De verhuurder regelt het onderhoud.]
+    legacy_ref: {unit: Housing and neighbours, dutch: de verhuurder, english: landlord}
+  - id: lex.example_lekken
+    type: lexical
+    text_nl: lekken
+    gloss_en: to leak
+    priority: core
+    role: introduce
+    examples_nl: [De kraan lekt.]
+    legacy_ref: {unit: Housing and neighbours, dutch: lekken, english: to leak}
+  - id: phrase.example_laten_weten_of
+    type: phrase
+    text_nl: Kunt u mij laten weten of...?
+    gloss_en: Could you let me know whether…?
+    priority: core
+    role: introduce
+    examples_nl: [Kunt u mij laten weten of de monteur morgen langskomt?]
+    legacy_ref:
+      unit: Work and career
+      dutch: "Kunt u mij laten weten of...?"
+      english: "Could you let me know whether...?"
+  - id: grammar.example_of
+    type: grammar
+    priority: core
+    role: introduce
+    gloss_en: Use of to report a yes-or-no question.
+    rule_nl: 'In deze bijzin staat de persoonsvorm achteraan: of de monteur morgen komt.'
+    common_error_nl: 'Schrijf of de monteur morgen komt. Komt de monteur morgen? is de directe vraag.'
+    examples_nl: [Ik weet nog niet of de monteur vandaag werkt.]
+    # Author notes only. Keep the prompt and key separate when turning a variant
+    # into an exercise. For word-order practice, mix up the chunks before showing them.
+    review_variants_nl:
+      - 'Opdracht — Vul de tegenwoordige tijd van werken in: Weet u of de bel ___? Sleutel — werkt.'
+      - 'Opdracht — Maak de zin af met allebei de stukjes: openblijft / vanavond. Weet u of de winkel ___? Sleutel — vanavond openblijft.'
+
+lessons:
+  - id: midb1.example
+    version: 2
+    status: draft
+    sequence: 1
+    title: Iemand vragen om te komen helpen
+    tags: [wonen, diensten]
+    register: u
+    competency_ids: [competency.example_request, competency.example_read]
+    item_ids: [lex.example_verhuurder, lex.example_lekken, phrase.example_laten_weten_of, grammar.example_of]
+    primary_grammar_id: grammar.example_of
+    content:
+      id: midb1.example.message
+      genre: message
+      modality: reading_first
+      # In a real lesson, aim for 110–170 words or a comparable dialogue.
+      text_nl: De kraan in de keuken lekt. Ik heb het aan de verhuurder gemeld. Die belt een monteur. Ik weet nog niet wanneer die langskomt.
+      translation_en: The kitchen tap is leaking. I reported it to the landlord, who will call a repair technician. I don't yet know when they'll come by.
+      # Optional audio metadata. Omit before generating an actual asset and hashes.
+      # audio:
+      #   path: audio/example.wav
+      #   sha256: "<SHA-256 of the audio bytes>"
+      #   transcript_sha256: "<SHA-256 of the UTF-8 text_nl value>"
+      #   lesson_version: 1
+    exercises:
+      - id: midb1.example.understand.gist
+        phase: understand
+        type: choice
+        prompt_nl: Waar gaat het bericht over?
+        content_id: midb1.example.message
+        competency_ids: [competency.example_read]
+        item_ids: [lex.example_lekken]
+        options_nl: [Een kraan die lekt., Een verhuizing.]
+        correct_option: 1
+        feedback_nl: De schrijver heeft een lekkende kraan gemeld.
+        estimated_seconds: 45
+        scheduled_review: false
+      - id: midb1.example.understand.detail
+        phase: understand
+        type: choice
+        prompt_nl: Weet de schrijver wanneer de monteur komt?
+        content_id: midb1.example.message
+        competency_ids: [competency.example_read]
+        item_ids: [lex.example_verhuurder]
+        options_nl: [Ja., Nee.]
+        correct_option: 2
+        feedback_nl: De verhuurder belt een monteur. Er is nog geen tijd afgesproken.
+        estimated_seconds: 45
+        scheduled_review: false
+      - id: midb1.example.practice.connector
+        phase: practice
+        type: cloze
+        prompt_nl: 'Vul ‘of’ of ‘dat’ in. Kan de monteur vandaag komen? → Ik wil weten ___ de monteur vandaag kan komen.'
+        content_id: midb1.example.message
+        competency_ids: [competency.example_request]
+        item_ids: [grammar.example_of]
+        accepted_answers: [of]
+        feedback_nl: Na weten gebruik je hier of om de ja-neevraag in te leiden.
+        hint_en: The speaker wants an answer to a yes-or-no question.
+        estimated_seconds: 60
+        scheduled_review: false
+      - id: midb1.example.practice.order
+        phase: practice
+        type: cloze
+        prompt_nl: 'Maak de zin af. Gebruik allebei de stukjes: thuisblijft / vanavond. Ik wil weten of u ___.'
+        content_id: midb1.example.message
+        competency_ids: [competency.example_request]
+        item_ids: [grammar.example_of]
+        accepted_answers: [vanavond thuisblijft]
+        feedback_nl: In deze bijzin staat het werkwoord thuisblijft achteraan.
+        estimated_seconds: 60
+        scheduled_review: false
+      - id: midb1.example.apply.request
+        phase: apply
+        type: free_response
+        prompt_nl: De deurbel werkt niet. Meld het probleem in een kort bericht en vraag of iemand vandaag kan langskomen.
+        competency_ids: [competency.example_request]
+        item_ids: [grammar.example_of, phrase.example_laten_weten_of]
+        hint_en: State the problem, then ask for help with Kunt u mij laten weten of…?
+        model_nl: Beste verhuurder, mijn deurbel doet het niet. Kunt u mij laten weten of er vandaag iemand kan langskomen? Ik ben na vier uur thuis. Alvast bedankt!
+        rubric_nl:
+          - 'Compleet: de verhuurder weet dat de deurbel niet werkt en dat je vraagt of iemand vandaag kan langskomen.'
+          - 'Deels compleet: het probleem, je verzoek of de gewenste dag ontbreekt.'
+          - 'Duidelijk: je vraagt beleefd om hulp en de verhuurder kan reageren op je verzoek. Kleine taalfouten zijn geen probleem als de boodschap duidelijk blijft.'
+        estimated_seconds: 240
+        scheduled_review: false

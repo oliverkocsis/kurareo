@@ -8,7 +8,7 @@ Learning vocabulary in a new language requires frequent, well-timed review. Gene
 
 ### Target Users
 
-A single learner practising English→Dutch vocabulary and phrases daily, who wants a fixed, well-sequenced curriculum rather than a tool for building their own.
+A single learner who wants a ready-made Dutch curriculum for daily practice. The first guided lessons are for adults with a strong A2 or emerging B1 foundation.
 
 ### Existing Alternatives
 
@@ -20,7 +20,7 @@ A ready-made, leveled Dutch curriculum with spaced repetition that runs entirely
 
 ### Solution
 
-A local-first desktop app that presents one focus unit per day from a fixed curriculum, introduces new cards in small batches, tests each card in both directions, checks typed answers, and reschedules reviews with FSRS based on how well the learner actually recalls each card.
+A local-first desktop app with two practice modes. Guided lessons use written Dutch, comprehension and grammar exercises, and independent writing. Vocabulary practice presents one focus unit per day, introduces new cards in small batches, and uses FSRS to schedule typed recall in both directions.
 
 ### Success Criteria
 
@@ -28,15 +28,23 @@ The learner can practise daily with no setup beyond installing the app, never lo
 
 ### Scope
 
-In scope: daily practice sessions, a fixed leveled curriculum, spaced repetition scheduling, typed-answer checking, local data storage with export/import, and desktop packaging for macOS, Windows and Linux.
+The app includes daily vocabulary practice, three guided Mid-B1 lessons with reading and grammar practice, a fixed leveled curriculum, spaced repetition, typed-answer checking, and local progress with export and import. Desktop packaging targets macOS, Windows and Linux.
 
-Out of scope: accounts, sync across devices, multi-user support, gamification (streaks, badges, points), reminders, grammar lessons, and AI-generated cards.
+Accounts, device sync, multi-user support, gamification, reminders and AI-generated cards are outside the product scope. Audio playback, speaking practice and automated feedback on open responses are planned for later increments.
 
 Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) have curriculum guides in [curriculum/README.md](../curriculum/README.md) and get datasets later.
 
 ## Features
 
-### Daily practice session
+### Guided lessons
+
+- **Start de les** on Home opens the next lesson in sequence. Home shows its objective and an approximate 15-minute target. After a pause, **Hervat de les** resumes the saved phase and any unfinished response. Lessons stay in order across days and restarts.
+- Each lesson follows five phases. **Ophalen** recalls up to two due vocabulary cards. **Begrijpen** presents the source as text and asks comprehension questions. **Oefenen** practises the grammar in context. **Toepassen** asks the learner to write a response in a new situation. **Terugkijken** shows a model and a rubric for self-comparison.
+- Prompts are in Dutch, with optional English support where provided. Comprehension and grammar exercises give immediate feedback. Closed grammar answers accept the authored variants with case, spacing and ordinary punctuation tolerance.
+- An unaided vocabulary recall answer can update the same due review used by vocabulary practice. The remaining phases are unscheduled. Apply responses are saved locally for self-comparison.
+- Curriculum lists lesson progress, including when a completed lesson's writing task was skipped. Home shows when all available lessons are complete or a saved lesson version is unavailable.
+
+### Vocabulary practice
 
 - **Home** shows today's focus unit, how many cards are due, the new cards introduced today, and minutes practised against the daily goal. The learner starts the session from here.
 - A session has no fixed length and ends whenever the learner stops; every answer is saved immediately, so quitting mid-session loses nothing and the next session resumes exactly where it left off.
@@ -81,16 +89,17 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 ### Data ownership, export and import
 
 - All progress is stored locally in a per-user database file and saved after every review; no account and no network access is required.
-- The learner can export progress, history and settings to a JSON file, and import a JSON file to restore it, replacing current progress. This is the supported way to back up or move progress to another computer.
+- JSON backups include vocabulary progress and the active batch, lesson progress and typed responses, review history, and settings. Import replaces the current progress and settings. An imported lesson in progress requires the matching trusted curriculum version to resume.
+- Backups from earlier releases can be imported. Backups made by 0.3.0 require 0.3.0 or later.
 
 ### Time tracking
 
-- The app counts only active practice time (pausing after 30 seconds with no key press or click) against the daily goal, shown on Home and the practice screen. The daily goal only fills a progress bar; it doesn't gate practice.
+- Both modes contribute to the daily practice total on Home. Time tracking pauses after 30 seconds without a key press or click. The configurable daily time goal and the guided lesson's approximate 15-minute target remain separate and neither limits practice.
 
 ## Business Rules
 
 - A card is "learned" when both directions (EN→NL and NL→EN) have a scheduled interval of at least 21 days.
-- The rating for every answer is derived from the answer check; the learner never self-rates.
+- FSRS ratings are derived from the vocabulary answer check. Guided writing uses a model and rubric for self-comparison.
 - The new-card batch size is fixed at 5 and is not configurable by the learner.
 - Only the exact translation stored in the dataset is accepted for sentence recall and sentence practice; this is a deliberate simplification since these steps don't affect scheduling.
 
@@ -98,7 +107,7 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 
 - Works fully offline; no account or network access required after installation.
 - Launch takes under 2 seconds.
-- The review screen works without a mouse and supports light and dark themes.
+- Both practice modes work without a mouse and support light and dark themes.
 - Runs on macOS, Windows and Linux.
 - No learner data leaves the local machine except through explicit export.
 
@@ -106,7 +115,7 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 
 ### Keyboard shortcuts
 
-Outside a session: **Ctrl+1** Home, **Ctrl+2** Curriculum, **Ctrl+,** Settings (Cmd on macOS). In a session: **Enter** continue, **Esc** stop.
+Use **Ctrl+1** for Home, **Ctrl+2** for Curriculum, and **Ctrl+,** for Settings (Cmd on macOS). In a session, press **Enter** to continue or **Esc** to pause. In the guided writing task, **Enter** inserts a line break and **Ctrl+Enter** (Cmd+Enter on macOS) submits the response.
 
 ### Where data is stored
 

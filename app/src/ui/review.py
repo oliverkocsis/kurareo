@@ -13,7 +13,7 @@ import time
 from enum import Enum, auto
 from typing import Optional
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLineEdit, QProgressBar, QPushButton, QVBoxLayout,
@@ -24,7 +24,7 @@ from ..checker import CheckResult, Status
 from ..session import Item, ItemKind, Pause, PracticeSession
 from ..store import Store
 from . import theme
-from .widgets import card_frame, esc, format_minutes, label
+from .widgets import ActivityWatcher, card_frame, esc, format_minutes, label
 
 IDLE_AFTER_SECONDS = 30
 FLUSH_EVERY_SECONDS = 15
@@ -52,19 +52,6 @@ def diff_html(result: CheckResult) -> str:
     return "".join(parts)
 
 
-class _ActivityWatcher(QObject):
-    """Records the time of the last key press or mouse click anywhere in the app."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.last = time.monotonic()
-
-    def eventFilter(self, obj, event):  # noqa: N802 (Qt API)
-        if event.type() in (QEvent.KeyPress, QEvent.MouseButtonPress, QEvent.Wheel):
-            self.last = time.monotonic()
-        return False
-
-
 class ReviewScreen(QWidget):
     finished = Signal()
 
@@ -79,7 +66,7 @@ class ReviewScreen(QWidget):
         self._response_ms: Optional[int] = None
         self._pending_seconds = 0
         self._since_flush = 0
-        self._watcher = _ActivityWatcher(self)
+        self._watcher = ActivityWatcher(self)
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._tick)

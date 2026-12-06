@@ -3,6 +3,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 import os
+import runpy
 import sys
 
 a = Analysis(
@@ -27,5 +28,6 @@ if sys.platform == "darwin":
         coll,
         name="Daily Dutch.app",
         bundle_identifier="com.kurareo.dailydutch",
+        version=runpy.run_path(os.path.join(SPECPATH, "src", "__init__.py"))["__version__"],
         info_plist={"NSHighResolutionCapable": True},
     )

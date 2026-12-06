@@ -244,9 +244,17 @@ class Store:
             "rs.due_at <= ?", (now,),
             "(rs.interval_days < 1) DESC, "
             "CASE WHEN rs.interval_days < 1 THEN rs.due_at END ASC, "
-            f"CAST(rs.due_at / {DAY} AS INTEGER) ASC, rs.difficulty DESC, rs.lapses DESC, rs.due_at ASC",
+            f"CAST(rs.due_at / {DAY} AS INTEGER) ASC, rs.difficulty DESC, rs.lapses DESC, rs.due_at ASC, "
+            "c.id, rs.direction",
             limit,
         )
+
+    def due_entry(self, card_id: str, direction: str, now: float) -> DueEntry | None:
+        entries = self._query_entries(
+            "rs.card_id = ? AND rs.direction = ? AND rs.due_at <= ?", (card_id, direction, now),
+            "rs.due_at", 1,
+        )
+        return entries[0] if entries else None
 
     def upcoming_learning(self, now: float, limit: int = 5) -> list[DueEntry]:
         """Learning cards that come due later in this session, soonest first."""
@@ -281,21 +289,33 @@ class Store:
 
     def record_review(self, card_id: str, direction: str, state: CardState, rating: Rating,
                       answer: str, response_ms: Optional[int], now: float, today: str,
-                      seconds: int = 0) -> None:
+                      seconds: int = 0, *, expected: CardState | None = None) -> bool:
         """Save the new state, the log entry and today's counters in one transaction."""
         with self.conn:
-            self.conn.execute(
-                "UPDATE review_state SET stability=?, difficulty=?, interval_days=?, due_at=?, reps=?, lapses=?, "
-                "last_reviewed_at=? WHERE card_id=? AND direction=?",
-                (state.stability, state.difficulty, state.interval_days, state.due_at, state.reps, state.lapses,
-                 state.last_reviewed_at, card_id, direction),
-            )
-            self.conn.execute(
-                "INSERT INTO review_log(card_id, timestamp, direction, result, answer, response_ms) "
-                "VALUES (?,?,?,?,?,?)",
-                (card_id, now, direction, Rating(rating).name.lower(), answer, response_ms),
-            )
-            self._bump_daily(today, reviewed=1, seconds=seconds)
+            self.conn.execute("BEGIN IMMEDIATE")
+            if expected is not None and self.get_state(card_id, direction) != expected:
+                if seconds:
+                    self._bump_daily(today, seconds=seconds)
+                return False
+            self.write_review(card_id, direction, state, rating, answer, response_ms, now, today, seconds)
+            return True
+
+    def write_review(self, card_id: str, direction: str, state: CardState, rating: Rating,
+                     answer: str, response_ms: Optional[int], now: float, today: str,
+                     seconds: int = 0) -> None:
+        """Write a review inside the caller's transaction."""
+        self.conn.execute(
+            "UPDATE review_state SET stability=?, difficulty=?, interval_days=?, due_at=?, reps=?, lapses=?, "
+            "last_reviewed_at=? WHERE card_id=? AND direction=?",
+            (state.stability, state.difficulty, state.interval_days, state.due_at, state.reps, state.lapses,
+             state.last_reviewed_at, card_id, direction),
+        )
+        self.conn.execute(
+            "INSERT INTO review_log(card_id, timestamp, direction, result, answer, response_ms) "
+            "VALUES (?,?,?,?,?,?)",
+            (card_id, now, direction, Rating(rating).name.lower(), answer, response_ms),
+        )
+        self._bump_daily(today, reviewed=1, seconds=seconds)
 
     # -------------------------------------------------------------------- daily
     def daily(self, date: str) -> Daily:

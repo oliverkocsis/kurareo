@@ -221,16 +221,18 @@ class PracticeSession:
              response_ms: Optional[int] = None, active_seconds: int = 0) -> CardState:
         now = self.clock()
         new_state = self._schedule(item, rating, now)
-        self.store.record_review(
+        recorded = self.store.record_review(
             item.card.id, item.direction, new_state, rating,
             result.status.value if result else "", response_ms, now, self.store.today(now),
-            seconds=active_seconds,
+            seconds=active_seconds, expected=item.state if item.scheduled else None,
         )
         self._last_card_id = item.card.id
         if item.kind == ItemKind.EXTRA:
             self._extra_seen.add((item.card.id, item.direction))
-        self.reviewed += 1
-        return new_state
+        if recorded:
+            self.reviewed += 1
+            return new_state
+        return self.store.get_state(item.card.id, item.direction)
 
     def add_active_seconds(self, seconds: int) -> None:
         self.store.add_active_seconds(self.store.today(self.clock()), seconds)

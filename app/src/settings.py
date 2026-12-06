@@ -60,8 +60,13 @@ def load_settings(conn: sqlite3.Connection) -> Settings:
 def save_settings(conn: sqlite3.Connection, settings: Settings) -> Settings:
     settings = settings.validated()
     with conn:
-        conn.executemany(
-            "INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            [(k, json.dumps(v)) for k, v in asdict(settings).items()],
-        )
+        write_settings(conn, settings)
     return settings
+
+
+def write_settings(conn: sqlite3.Connection, settings: Settings) -> None:
+    """Write validated settings inside the caller's transaction."""
+    conn.executemany(
+        "INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        [(k, json.dumps(v)) for k, v in asdict(settings).items()],
+    )

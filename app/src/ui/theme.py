@@ -92,9 +92,11 @@ def _stylesheet(c: Colors) -> str:
     QPushButton:hover {{ border-color: {c.accent}; }}
     QPushButton:focus {{ border-color: {c.accent}; }}
     QPushButton#primary {{
-        background: {c.accent}; color: {c.accent_text}; border: none; font-size: 17px;
+        background: {c.accent}; color: {c.accent_text}; border: 1px solid {c.accent}; font-size: 17px;
         font-weight: 600; padding: 12px 36px;
     }}
+    QPushButton#primary:focus {{ border-color: {c.text}; }}
+    QPushButton#primary:disabled {{ background: {c.alt_base}; color: {c.muted}; border-color: {c.border}; }}
     QPushButton#nav {{ border: none; background: transparent; padding: 8px 14px; }}
     QPushButton#nav:checked {{ color: {c.accent}; font-weight: 600; }}
     QProgressBar {{

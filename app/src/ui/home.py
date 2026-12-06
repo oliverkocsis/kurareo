@@ -7,23 +7,43 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QPushButton, QVBoxLayout, QWidget
 
 from ..focus import current_focus
+from ..guided import GUIDED_MINUTES, PHASES, next_lesson
+from ..lesson_content import LessonCatalog
 from ..store import Store
 from .widgets import card_frame, label
 
 
 class HomeScreen(QWidget):
     practice_requested = Signal()
+    guided_requested = Signal()
 
-    def __init__(self, store: Store, parent=None):
+    def __init__(self, store: Store, parent=None, *, lessons: LessonCatalog | None = None):
         super().__init__(parent)
         self.store = store
+        self.lessons = lessons or LessonCatalog()
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(40, 32, 40, 32)
-        root.setSpacing(18)
+        root.setContentsMargins(40, 28, 40, 28)
+        root.setSpacing(14)
 
         self.greeting = label("Today", "h1")
         root.addWidget(self.greeting)
+
+        lesson_frame, lesson_box = card_frame()
+        lesson_header = QHBoxLayout()
+        lesson_header.addWidget(label("Begeleide les", "h2"))
+        lesson_header.addStretch()
+        lesson_header.addWidget(label(f"Ongeveer {GUIDED_MINUTES} min", "muted"))
+        self.guided = QPushButton("Start de les")
+        self.guided.setMinimumHeight(34)
+        self.guided.clicked.connect(self.guided_requested)
+        lesson_header.addWidget(self.guided)
+        lesson_box.addLayout(lesson_header)
+        self.lesson_title = label("", wrap=True)
+        self.lesson_detail = label("", "muted", wrap=True)
+        lesson_box.addWidget(self.lesson_title)
+        lesson_box.addWidget(self.lesson_detail)
+        root.addWidget(lesson_frame)
 
         focus_frame, focus_box = card_frame()
         focus_box.addWidget(label("Focus unit", "muted"))
@@ -49,7 +69,7 @@ class HomeScreen(QWidget):
         root.addLayout(stats)
 
         root.addStretch(1)
-        self.practice = QPushButton("Practice")
+        self.practice = QPushButton("Practice vocabulary")
         self.practice.setObjectName("primary")
         self.practice.setDefault(True)
         self.practice.setCursor(Qt.PointingHandCursor)
@@ -59,15 +79,18 @@ class HomeScreen(QWidget):
         row.addWidget(self.practice)
         row.addStretch(1)
         root.addLayout(row)
-        self.hint = label("Press Enter to start. Stop whenever you like.", "muted")
-        self.hint.setAlignment(Qt.AlignCenter)
-        root.addWidget(self.hint)
         root.addStretch(2)
 
         for key in (Qt.Key_Return, Qt.Key_Enter):
             sc = QShortcut(QKeySequence(key), self)
             sc.setContext(Qt.WidgetWithChildrenShortcut)
-            sc.activated.connect(self.practice_requested)
+            sc.activated.connect(self._enter)
+
+    def _enter(self) -> None:
+        if self.guided.hasFocus():
+            self.guided_requested.emit()
+        else:
+            self.practice_requested.emit()
 
     def _stat(self, caption: str):
         frame, box = card_frame()
@@ -82,6 +105,29 @@ class HomeScreen(QWidget):
         today = store.today(now)
         settings = store.settings
         daily = store.daily(today)
+
+        guided = next_lesson(store, self.lessons)
+        if guided.lesson is None:
+            messages = {
+                "missing": "De opgeslagen lesversie is niet beschikbaar.",
+                "empty": "Er zijn nog geen goedgekeurde lessen beschikbaar.",
+                "complete": "Je hebt alle beschikbare lessen afgerond.",
+            }
+            self.lesson_title.setText(messages[guided.status])
+            self.lesson_detail.hide()
+            self.guided.hide()
+        else:
+            lesson = guided.lesson
+            title = lesson.title if lesson.status == "approved" else f"{lesson.title} · concept"
+            self.lesson_title.setText(title)
+            phase = ""
+            if guided.status == "resume":
+                index = list(PHASES).index(guided.phase) + 1
+                phase = f"\n{PHASES[guided.phase]}  ·  {index} / {len(PHASES)}"
+            self.lesson_detail.setText(lesson.objective + phase)
+            self.lesson_detail.show()
+            self.guided.setText("Hervat de les" if guided.status == "resume" else "Start de les")
+            self.guided.show()
 
         focus = current_focus(store, today, persist=False)
         if focus is None:

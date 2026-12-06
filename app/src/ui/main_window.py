@@ -12,10 +12,12 @@ from PySide6.QtWidgets import (
 )
 
 from .. import APP_NAME
+from ..lesson_content import LessonCatalog
 from ..settings import Settings
 from ..store import Store
 from ..transfer import TransferError, export_to_file, import_from_file
 from .curriculum import CurriculumScreen
+from .guided_lesson import GuidedLessonScreen
 from .home import HomeScreen
 from .review import ReviewScreen
 from .settings_page import SettingsScreen
@@ -23,7 +25,7 @@ from .theme import apply_theme
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, store: Store, db_path: Path):
+    def __init__(self, store: Store, db_path: Path, lessons: LessonCatalog | None = None):
         super().__init__()
         self.store = store
         self.db_path = db_path
@@ -31,14 +33,16 @@ class MainWindow(QMainWindow):
         self.resize(980, 720)
         self.setMinimumSize(720, 560)
 
-        self.home = HomeScreen(store)
+        lessons = lessons or LessonCatalog()
+        self.home = HomeScreen(store, lessons=lessons)
         self.review = ReviewScreen(store)
-        self.curriculum = CurriculumScreen(store)
+        self.guided = GuidedLessonScreen(store, lessons)
+        self.curriculum = CurriculumScreen(store, lessons=lessons)
         self.settings = SettingsScreen(store)
         self.settings.set_db_path(str(db_path))
 
         self.stack = QStackedWidget()
-        for screen in (self.home, self.review, self.curriculum, self.settings):
+        for screen in (self.home, self.review, self.guided, self.curriculum, self.settings):
             self.stack.addWidget(screen)
 
         self.navbar = QFrame()
@@ -74,7 +78,9 @@ class MainWindow(QMainWindow):
 
         self._build_menu()
         self.home.practice_requested.connect(self.start_practice)
+        self.home.guided_requested.connect(self.start_guided)
         self.review.finished.connect(lambda: self.show_screen(self.home))
+        self.guided.finished.connect(lambda: self.show_screen(self.home))
         self.settings.changed.connect(self._settings_changed)
         self.settings.export_requested.connect(self.export_data)
         self.settings.import_requested.connect(self.import_data)
@@ -101,11 +107,12 @@ class MainWindow(QMainWindow):
     def show_screen(self, screen: QWidget) -> None:
         if self.stack.currentWidget() is self.review and screen is not self.review and self.review.session:
             self.review.stop()
+        if self.stack.currentWidget() is self.guided and screen is not self.guided:
+            self.guided.stop()
         if hasattr(screen, "refresh"):
             screen.refresh()
         self.stack.setCurrentWidget(screen)
-        in_review = screen is self.review
-        self.navbar.setVisible(not in_review)
+        self.navbar.setVisible(screen not in (self.review, self.guided))
         if screen in self.nav_buttons:
             self.nav_buttons[screen].setChecked(True)
         if screen is self.home:
@@ -116,6 +123,12 @@ class MainWindow(QMainWindow):
             return
         self.show_screen(self.review)
         self.review.start()
+
+    def start_guided(self) -> None:
+        if self.stack.currentWidget() is self.home:
+            self.show_screen(self.guided)
+            if not self.guided.start():
+                self.show_screen(self.home)
 
     def _settings_changed(self, settings: Settings) -> None:
         apply_theme(QApplication.instance(), settings.theme)
@@ -143,14 +156,13 @@ class MainWindow(QMainWindow):
             return
         answer = QMessageBox.question(
             self, "Replace your progress?",
-            "Importing replaces all review progress, history and settings in this app with the "
+            "Importing replaces vocabulary and lesson progress, history and settings with the "
             "contents of the file. Export first if you want to keep a copy.",
             QMessageBox.Cancel | QMessageBox.Yes, QMessageBox.Cancel,
         )
         if answer != QMessageBox.Yes:
             return
-        if self.review.session:
-            self.review.stop()
+        self.show_screen(self.home)
         try:
             report = import_from_file(self.store.conn, Path(path))
         except TransferError as exc:
@@ -160,11 +172,13 @@ class MainWindow(QMainWindow):
         skipped = f"\n{report.skipped} entries for unknown cards were skipped." if report.skipped else ""
         QMessageBox.information(
             self, "Import complete",
-            f"Imported {report.states} review states, {report.logs} reviews and {report.days} days.{skipped}",
+            f"Imported {report.states} review states, {report.logs} reviews, {report.days} days, "
+            f"{report.lessons} lesson sessions and {report.attempts} lesson answers.{skipped}",
         )
         self.show_screen(self.home)
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt API)
         if self.review.session:
             self.review.stop()
+        self.guided.stop()
         super().closeEvent(event)

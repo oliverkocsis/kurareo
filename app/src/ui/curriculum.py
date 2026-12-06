@@ -5,8 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHeaderView, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHeaderView, QListWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
+from ..guided import lesson_progress
+from ..lesson_content import LessonCatalog
 from ..scheduler import LEARNED_INTERVAL_DAYS
 from ..store import Store
 from .widgets import label
@@ -16,13 +18,20 @@ _UNIT_ID = Qt.UserRole
 
 
 class CurriculumScreen(QWidget):
-    def __init__(self, store: Store, parent=None):
+    def __init__(self, store: Store, parent=None, *, lessons: LessonCatalog | None = None):
         super().__init__(parent)
         self.store = store
+        self.lessons = lessons or LessonCatalog()
         root = QVBoxLayout(self)
         root.setContentsMargins(40, 28, 40, 28)
         root.setSpacing(10)
         root.addWidget(label("Curriculum", "h1"))
+        self.guided_label = label("Begeleide lessen", "h2")
+        self.guided_list = QListWidget()
+        self.guided_list.setAccessibleName("Begeleide lessen")
+        self.guided_list.setMaximumHeight(94)
+        root.addWidget(self.guided_label)
+        root.addWidget(self.guided_list)
         root.addWidget(label(
             "Units come up in this order, one focus unit per day. A card counts as learned when both "
             f"directions have an interval of at least {int(LEARNED_INTERVAL_DAYS)} days.",
@@ -42,6 +51,18 @@ class CurriculumScreen(QWidget):
         root.addWidget(self.tree, 1)
 
     def refresh(self) -> None:
+        progress = lesson_progress(self.store, self.lessons)
+        self.guided_label.setVisible(bool(progress))
+        self.guided_list.setVisible(bool(progress))
+        self.guided_list.clear()
+        statuses = {
+            "new": "Nog niet begonnen", "resume": "Bezig", "complete": "Afgerond",
+            "apply_skipped": "Afgerond · schrijfopdracht overgeslagen",
+        }
+        for entry in progress:
+            lesson = entry.lesson
+            concept = " · concept" if lesson.status != "approved" else ""
+            self.guided_list.addItem(f"{lesson.title}{concept}  ·  {statuses[entry.status]}")
         expanded = {
             self.tree.topLevelItem(i).text(0)
             for i in range(self.tree.topLevelItemCount())

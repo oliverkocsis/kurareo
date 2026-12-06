@@ -2,9 +2,9 @@
 
 ## Overview
 
-A local-first desktop app for practising English→Dutch vocabulary and phrases every day with spaced repetition. No account and no network needed. Your progress stays on your computer.
+A local-first desktop app for learning Dutch with guided lessons and English–Dutch spaced-repetition practice. Everything runs offline and progress stays on your computer.
 
-Status: early development (0.2.0). Runs on macOS, Windows and Linux. Only the B1 dataset exists so far; other levels have guides in the [curriculum](curriculum/README.md) and get datasets later.
+Status: early development (0.3.0). Includes three guided Mid-B1 lessons and a B1 vocabulary dataset. Runs on macOS, Windows and Linux. Other levels have guides in the [curriculum](curriculum/README.md).
 
 ## Installation and Setup
 
@@ -22,6 +22,8 @@ python3 -m venv .venv
 cd app
 .venv/bin/daily-dutch
 ```
+
+Choose **Start de les** on Home for the next guided lesson or **Practice vocabulary** for spaced repetition.
 
 ## Documentation
 

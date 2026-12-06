@@ -3,9 +3,23 @@
 from __future__ import annotations
 
 import html
+import time
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
+
+
+class ActivityWatcher(QObject):
+    """Track input for the practice screens' idle timers."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.last = time.monotonic()
+
+    def eventFilter(self, obj, event):  # noqa: N802 (Qt API)
+        if event.type() in (QEvent.KeyPress, QEvent.MouseButtonPress, QEvent.Wheel):
+            self.last = time.monotonic()
+        return False
 
 
 def label(text: str = "", name: str | None = None, *, wrap: bool = False, rich: bool = False) -> QLabel:

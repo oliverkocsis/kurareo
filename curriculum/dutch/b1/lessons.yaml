@@ -1,0 +1,523 @@
+schema_version: 1
+language: nl
+level: B1
+band: mid
+
+competencies:
+  - id: competency.afspraak_wijzigen
+    can_do_nl: Ik kan uitleggen waarom een afspraak verandert en een nieuw moment voorstellen.
+    activity: interaction
+    cefr_mapping: B1 written interaction and brief explanations for plans on familiar topics (CEFR global scale).
+    evidence_nl:
+      - De ontvanger begrijpt welke afspraak verandert en waarom.
+      - De ontvanger kan reageren op een concreet voorstel.
+  - id: competency.woonprobleem_melden
+    can_do_nl: Ik kan een probleem in huis beschrijven en op een beleefde manier om hulp vragen.
+    activity: interaction
+    cefr_mapping: B1 interaction in familiar situations and connected description of events (CEFR global scale).
+    evidence_nl:
+      - De ontvanger weet wat er mis is en waar het probleem zich voordoet.
+      - De ontvanger begrijpt wat er wordt gevraagd en wanneer iemand thuis kan zijn.
+  - id: competency.voorkeur_toelichten
+    can_do_nl: Ik kan een voorkeur uitleggen en een voordeel van het alternatief noemen.
+    activity: production
+    cefr_mapping: B1 connected production and brief reasons for opinions and plans (CEFR global scale).
+    evidence_nl:
+      - De lezer begrijpt de keuze en de reden daarvoor.
+      - De lezer begrijpt waarom een andere mogelijkheid toch aantrekkelijk kan zijn.
+
+learning_items:
+  - id: lex.uitnodiging
+    type: lexical
+    text_nl: de uitnodiging
+    gloss_en: invitation
+    priority: support
+    role: recycle
+    examples_nl:
+      - Bedankt voor je uitnodiging. Ik kom graag!
+    legacy_ref: {unit: Relationships and free time, dutch: de uitnodiging, english: invitation}
+  - id: lex.voorstel
+    type: lexical
+    text_nl: het voorstel
+    gloss_en: proposal or suggestion
+    priority: core
+    role: introduce
+    examples_nl:
+      - 'Ik heb een voorstel: zullen we zaterdag gaan fietsen?'
+    legacy_ref: {unit: Opinions and discussion, dutch: het voorstel, english: proposal}
+  - id: lex.bevestigen
+    type: lexical
+    text_nl: bevestigen
+    gloss_en: to confirm
+    priority: core
+    role: introduce
+    examples_nl:
+      - Kun je vandaag nog bevestigen dat je komt?
+    legacy_ref: {unit: Society and administration, dutch: bevestigen, english: to confirm}
+  - id: grammar.omdat_dat
+    type: grammar
+    priority: core
+    role: introduce
+    rule_nl: 'Omdat geeft een reden. Na hopen vertelt dat wat je hoopt. In de bijzin staat het werkwoord hier achteraan: omdat mijn les uitloopt. Bij twee werkwoorden zie je ze in dit voorbeeld samen achteraan: omdat ik vrijdag moet werken.'
+    gloss_en: Omdat introduces a reason. Dat can introduce what someone hopes, thinks or says. In these examples the subordinate clause ends with the verb or with both verbs.
+    examples_nl:
+      - Ik kom later, omdat mijn les uitloopt.
+      - Ik hoop dat zaterdag voor jou lukt.
+    common_error_nl: 'Schrijf omdat mijn les uitloopt, met uitloopt aan het eind van dit stukje.'
+    review_variants_nl:
+      - 'Opdracht — Vul omdat of dat in: Ik verwacht ___ Mo er om zeven uur is. Sleutel — dat.'
+      - 'Opdracht — Zet op volgorde: haar bus / uitvalt / omdat. Sleutel — omdat haar bus uitvalt.'
+  - id: lex.verhuurder
+    type: lexical
+    text_nl: de verhuurder
+    gloss_en: landlord
+    priority: support
+    role: recycle
+    examples_nl:
+      - De verhuurder heeft het slot laten vervangen.
+    legacy_ref: {unit: Housing and neighbours, dutch: de verhuurder, english: landlord}
+  - id: lex.lekken
+    type: lexical
+    text_nl: lekken
+    gloss_en: to leak
+    priority: core
+    role: introduce
+    examples_nl:
+      - De kraan in de keuken lekt.
+    legacy_ref: {unit: Housing and neighbours, dutch: lekken, english: to leak}
+  - id: lex.melden
+    type: lexical
+    text_nl: melden
+    gloss_en: to report
+    priority: core
+    role: introduce
+    examples_nl:
+      - U kunt het probleem telefonisch melden.
+    legacy_ref: {unit: Society and administration, dutch: melden, english: to report}
+  - id: grammar.indirect_of
+    type: grammar
+    priority: core
+    role: introduce
+    rule_nl: 'Gebruik of als je een ja-neevraag in een andere zin zet. In dit voorbeeld staat de persoonsvorm van de bijzin achteraan: Komt de monteur morgen? → Weet u of de monteur morgen komt?'
+    gloss_en: Use of to embed a yes-or-no question. In this example, the finite verb comes at the end of the subordinate clause.
+    examples_nl:
+      - Weet u of de monteur morgen komt?
+      - Ik wil graag weten of de deur op slot zit.
+    common_error_nl: 'Na of zeg je de monteur morgen komt. Komt de monteur morgen? is de directe vraag.'
+    review_variants_nl:
+      - 'Opdracht — Vul de tegenwoordige tijd van sluiten in: Weet u of het raam goed ___? Sleutel — sluit.'
+      - 'Opdracht — Zet op volgorde: werkt / nog / of / het apparaat. Sleutel — of het apparaat nog werkt.'
+  - id: phrase.laten_weten_of
+    type: phrase
+    text_nl: Kunt u mij laten weten of...?
+    gloss_en: Could you let me know whether…?
+    priority: support
+    role: recycle
+    examples_nl:
+      - Kunt u mij laten weten of de monteur morgen langskomt?
+    legacy_ref:
+      unit: Work and career
+      dutch: "Kunt u mij laten weten of...?"
+      english: "Could you let me know whether...?"
+  - id: lex.thuiswerken
+    type: lexical
+    text_nl: thuiswerken
+    gloss_en: to work from home
+    priority: core
+    role: introduce
+    examples_nl:
+      - Op vrijdag werk ik meestal thuis.
+    legacy_ref: {unit: Work and career, dutch: thuiswerken, english: to work from home}
+  - id: lex.concentreren
+    type: lexical
+    text_nl: zich concentreren
+    gloss_en: to concentrate
+    priority: core
+    role: introduce
+    examples_nl:
+      - Zonder muziek kan ik me beter concentreren.
+    legacy_ref: {unit: Education, dutch: zich concentreren, english: to concentrate}
+  - id: lex.overleggen
+    type: lexical
+    text_nl: overleggen
+    gloss_en: to consult or confer
+    priority: support
+    role: recycle
+    examples_nl:
+      - Ik overleg graag even met mijn collega.
+    legacy_ref: {unit: Work and career, dutch: overleggen, english: to consult / to confer}
+  - id: grammar.hoewel
+    type: grammar
+    priority: core
+    role: introduce
+    rule_nl: >-
+      Hoewel leidt een tegenstelling in. In de bijzin ‘hoewel ik mijn collega's graag zie’
+      staat de persoonsvorm zie achteraan. Zet je die hele bijzin vooraan, dan staat de
+      persoonsvorm van de hoofdzin vóór het onderwerp: Hoewel ik mijn collega's graag zie,
+      kan ik me thuis beter concentreren.
+    gloss_en: >-
+      Hoewel introduces a contrast. In the example, zie is at the end of the subordinate
+      clause. When that clause comes first, the finite verb of the main clause, kan,
+      comes before the subject, ik.
+    examples_nl:
+      - Hoewel het regent, fiets ik naar mijn werk.
+      - Ik fiets naar mijn werk, hoewel het regent.
+    common_error_nl: 'Het regent wordt hoewel het regent. Begint de zin met die bijzin? Schrijf dan ‘Hoewel het regent, fiets ik naar mijn werk’ in plaats van ‘Hoewel het regent, ik fiets naar mijn werk’.'
+    review_variants_nl:
+      - 'Opdracht — Maak de zin af met alle stukjes: ik / liever / fiets. Hoewel de bus snel is, ___. Sleutel — fiets ik liever.'
+      - 'Opdracht — Zet op volgorde: is / het park / hoewel / druk. Sleutel — hoewel het park druk is.'
+
+lessons:
+  - id: midb1.001
+    version: 3
+    status: approved
+    sequence: 1
+    title: Een afspraak die niet doorgaat
+    tags: [persoonlijk, afspraken]
+    register: je
+    competency_ids: [competency.afspraak_wijzigen]
+    item_ids: [lex.uitnodiging, lex.voorstel, lex.bevestigen, grammar.omdat_dat]
+    primary_grammar_id: grammar.omdat_dat
+    content:
+      id: midb1.001.bericht
+      genre: message
+      modality: reading_first
+      text_nl: |-
+        Hoi Sara,
+
+        Bedankt voor je uitnodiging! Ik keek ernaar uit om vrijdag samen te eten. Het spijt me dat ik onze afspraak moet afzeggen. Mijn broer verhuist die dag en heeft gevraagd of ik kan helpen. Zijn verhuizing begint pas om vier uur, omdat hij de sleutel van zijn nieuwe huis dan pas krijgt. Ik weet dus niet hoe laat ik klaar ben.
+
+        Ik heb een voorstel: zullen we zondag om zes uur bij mij thuis eten? Ik kan soep maken en jij hoeft niets mee te nemen. Als zondag niet lukt, kan ik ook maandag na mijn werk. Laat je vóór zaterdagmiddag weten wat jou uitkomt? Dan kan ik de afspraak bevestigen.
+
+        Groetjes,
+        Noor
+      translation_en: |-
+        Hi Sara,
+
+        Thanks for the invitation! I was looking forward to having dinner together on Friday. I'm sorry I have to cancel. My brother is moving that day and has asked if I can help. The move won't start until four because that's when he gets the key to his new place. So I don't know when I'll be done.
+
+        I have a suggestion: shall we eat at my place at six on Sunday? I can make soup and you don't need to bring anything. If Sunday doesn't work, I can also do Monday after work. Could you let me know before Saturday afternoon what works for you? Then I can confirm the arrangement.
+
+        Take care,
+        Noor
+    exercises:
+      - id: midb1.001.understand.gist
+        phase: understand
+        type: choice
+        prompt_nl: Waarom stuurt Noor dit bericht?
+        content_id: midb1.001.bericht
+        competency_ids: [competency.afspraak_wijzigen]
+        item_ids: [lex.voorstel]
+        options_nl:
+          - Ze wil weten wat ze vrijdag moet meenemen.
+          - Ze wil een andere afspraak maken voor het eten.
+          - Ze wil Sara vragen om bij de verhuizing te helpen.
+        correct_option: 2
+        feedback_nl: Noor zegt de afspraak van vrijdag af en stelt zondag of maandag voor.
+        estimated_seconds: 40
+        scheduled_review: false
+      - id: midb1.001.understand.detail
+        phase: understand
+        type: choice
+        prompt_nl: Wanneer wil Noor uiterlijk een reactie?
+        content_id: midb1.001.bericht
+        competency_ids: [competency.afspraak_wijzigen]
+        item_ids: [lex.bevestigen]
+        options_nl: [Vrijdag om vier uur., Zondag om zes uur., Vóór zaterdagmiddag.]
+        correct_option: 3
+        feedback_nl: Met een reactie vóór zaterdagmiddag kan Noor de nieuwe afspraak bevestigen.
+        estimated_seconds: 40
+        scheduled_review: false
+      - id: midb1.001.understand.reason
+        phase: understand
+        type: choice
+        prompt_nl: Waarom begint de verhuizing pas om vier uur?
+        content_id: midb1.001.bericht
+        competency_ids: [competency.afspraak_wijzigen]
+        item_ids: [grammar.omdat_dat]
+        options_nl:
+          - Noors broer krijgt dan pas de sleutel.
+          - Noor werkt tot vier uur.
+          - Sara heeft tot vier uur een afspraak.
+        correct_option: 1
+        feedback_nl: De zin met omdat geeft de reden voor het late begin.
+        estimated_seconds: 40
+        scheduled_review: false
+      - id: midb1.001.practice.reason
+        phase: practice
+        type: cloze
+        prompt_nl: 'Kies omdat of dat. Ik stel zaterdag voor, ___ ik vrijdag moet werken.'
+        content_id: midb1.001.bericht
+        competency_ids: [competency.afspraak_wijzigen]
+        item_ids: [grammar.omdat_dat, lex.voorstel]
+        accepted_answers: [omdat]
+        feedback_nl: 'Vrijdag werken is de reden voor het voorstel. Daarom past omdat.'
+        estimated_seconds: 60
+        scheduled_review: false
+      - id: midb1.001.practice.hope
+        phase: practice
+        type: cloze
+        prompt_nl: 'Maak het tweede deel af. Gebruik allebei de stukjes: komt / zaterdag. Ik hoop dat Sara ___.'
+        content_id: midb1.001.bericht
+        competency_ids: [competency.afspraak_wijzigen]
+        item_ids: [grammar.omdat_dat]
+        accepted_answers: [zaterdag komt]
+        feedback_nl: De bijzin met dat vertelt wat je hoopt. Het werkwoord komt staat hier achter zaterdag.
+        estimated_seconds: 60
+        scheduled_review: false
+      - id: midb1.001.apply.message
+        phase: apply
+        type: free_response
+        prompt_nl: Je zou zondag met een vriend gaan fietsen, maar dat lukt niet. Schrijf een bericht van ongeveer 40–60 woorden. Leg uit waarom je afzegt, stel een andere dag en tijd voor en vraag of je vriend dan kan.
+        competency_ids: [competency.afspraak_wijzigen]
+        item_ids: [grammar.omdat_dat, lex.voorstel]
+        hint_en: Say which plan has changed. You can start the reason with omdat and ask whether your friend is free at the new time.
+        model_nl: |-
+          Hoi Joost, ik kan zondag niet meefietsen, omdat ik mijn dochter naar een wedstrijd breng. Zullen we volgende zaterdag om half elf gaan? We kunnen bij het station afspreken en langs het kanaal fietsen. Laat je weten of die tijd jou uitkomt? Groetjes, Robin
+        rubric_nl:
+          - 'Compleet: je vriend weet welke afspraak je afzegt en waarom. Je noemt een andere dag en tijd en vraagt of je vriend dan kan.'
+          - 'Deels compleet: er ontbreekt iets dat je vriend nodig heeft om te weten wat er verandert of om op je voorstel te reageren.'
+          - 'Duidelijk: je bericht klinkt vriendelijk en je vriend kan het makkelijk begrijpen. Je mag andere woorden gebruiken dan in het voorbeeld. Kleine taalfouten zijn geen probleem als de boodschap duidelijk blijft.'
+        estimated_seconds: 240
+        scheduled_review: false
+
+  - id: midb1.002
+    version: 3
+    status: approved
+    sequence: 2
+    title: Een probleem in huis
+    tags: [wonen, diensten]
+    register: u
+    competency_ids: [competency.woonprobleem_melden]
+    item_ids: [lex.verhuurder, lex.lekken, lex.melden, grammar.indirect_of, phrase.laten_weten_of]
+    primary_grammar_id: grammar.indirect_of
+    content:
+      id: midb1.002.gesprek
+      genre: dialogue
+      modality: listening_first
+      text_nl: |-
+        Mila: Goedemorgen, u spreekt met Mila Vos. Ik huur een appartement van u aan de Parkstraat. Ik wil graag een probleem melden. Sinds gisteravond ligt er water op de vloer in de keuken.
+
+        Verhuurder: Goedemorgen. Weet u waar het water vandaan komt?
+
+        Mila: Ik denk dat de leiding onder de gootsteen lekt. Als ik de kraan gebruik, druppelt er water in het kastje. Ik heb er nu een bak onder gezet. Kunt u iemand sturen om te kijken?
+
+        Verhuurder: Ja, ik bel meteen een monteur. Ik weet nog niet of hij vandaag tijd heeft. Wanneer bent u thuis?
+
+        Mila: Vandaag ben ik er na drie uur. Kunt u mij laten weten of hij dan langskomt?
+
+        Verhuurder: Zeker. Zodra ik hem gesproken heb, bel ik u terug.
+      translation_en: |-
+        Mila: Good morning, this is Mila Vos. I rent a flat from you on Parkstraat. I'd like to report a problem. There has been water on the kitchen floor since last night.
+
+        Landlord: Good morning. Do you know where the water is coming from?
+
+        Mila: I think the pipe under the sink is leaking. When I use the tap, water drips into the cupboard. I've put a container underneath for now. Could you send someone to take a look?
+
+        Landlord: Yes, I'll call a repair technician right away. I don't yet know if he's free today. When are you at home?
+
+        Mila: I'll be home after three today. Could you let me know whether he'll come by after three?
+
+        Landlord: Of course. As soon as I've spoken to him, I'll call you back.
+    exercises:
+      - id: midb1.002.understand.gist
+        phase: understand
+        type: choice
+        prompt_nl: Wat wil Mila met het telefoontje bereiken?
+        content_id: midb1.002.gesprek
+        competency_ids: [competency.woonprobleem_melden]
+        item_ids: [lex.melden, lex.verhuurder]
+        options_nl:
+          - Ze wil dat iemand naar het lek komt kijken.
+          - Ze wil een afspraak met de monteur afzeggen.
+          - Ze wil dat de verhuurder uitlegt hoe ze het lek zelf kan stoppen.
+        correct_option: 1
+        feedback_nl: Mila meldt een lek en vraagt de verhuurder om iemand te sturen.
+        estimated_seconds: 40
+        scheduled_review: false
+      - id: midb1.002.understand.detail
+        phase: understand
+        type: choice
+        prompt_nl: Wanneer merkt Mila dat het water druppelt?
+        content_id: midb1.002.gesprek
+        competency_ids: [competency.woonprobleem_melden]
+        item_ids: [lex.lekken]
+        options_nl:
+          - Als ze de bak leegt.
+          - Als ze de kraan gebruikt.
+          - Als ze het kastje sluit.
+        correct_option: 2
+        feedback_nl: Mila merkt het druppelen in het kastje wanneer ze de kraan gebruikt.
+        estimated_seconds: 40
+        scheduled_review: false
+      - id: midb1.002.understand.next
+        phase: understand
+        type: choice
+        prompt_nl: Wat belooft de verhuurder aan het eind van het gesprek?
+        content_id: midb1.002.gesprek
+        competency_ids: [competency.woonprobleem_melden]
+        item_ids: [grammar.indirect_of, lex.verhuurder]
+        options_nl:
+          - De monteur belt haar om precies drie uur.
+          - De monteur komt morgen langs.
+          - De verhuurder belt haar terug nadat hij met de monteur heeft gesproken.
+        correct_option: 3
+        feedback_nl: De verhuurder belooft terug te bellen. Het tijdstip van het bezoek is nog onbekend.
+        estimated_seconds: 40
+        scheduled_review: false
+      - id: midb1.002.practice.connector
+        phase: practice
+        type: cloze
+        prompt_nl: 'Vul ‘of’ of ‘dat’ in. Werkt de verwarming weer? → Ik wil graag weten ___ de verwarming weer werkt.'
+        content_id: midb1.002.gesprek
+        competency_ids: [competency.woonprobleem_melden]
+        item_ids: [grammar.indirect_of]
+        accepted_answers: [of]
+        feedback_nl: Werkt de verwarming weer? is een ja-neevraag. In de indirecte vraag gebruik je of.
+        estimated_seconds: 60
+        scheduled_review: false
+      - id: midb1.002.practice.verb
+        phase: practice
+        type: cloze
+        prompt_nl: 'Maak de vraag af. Gebruik allebei de stukjes: lekt / nog. Kunt u mij laten weten of de kraan ___?'
+        content_id: midb1.002.gesprek
+        competency_ids: [competency.woonprobleem_melden]
+        item_ids: [grammar.indirect_of, phrase.laten_weten_of]
+        accepted_answers: [nog lekt]
+        feedback_nl: 'Lekt de kraan nog? wordt in de indirecte vraag of de kraan nog lekt. De persoonsvorm lekt komt hier na nog.'
+        estimated_seconds: 60
+        scheduled_review: false
+      - id: midb1.002.apply.request
+        phase: apply
+        type: free_response
+        prompt_nl: >-
+          Het licht in de gezamenlijke hal van je gebouw doet het niet. De monteur kan alleen
+          naar binnen als een bewoner de buitendeur opent. Schrijf een bericht van ongeveer
+          40–60 woorden aan je verhuurder. Beschrijf het probleem en vraag beleefd of er
+          iemand kan komen kijken. Noem wanneer je thuis bent om de deur open te doen.
+        competency_ids: [competency.woonprobleem_melden]
+        item_ids: [grammar.indirect_of, lex.melden, lex.verhuurder, phrase.laten_weten_of]
+        hint_en: Report where the problem is. Ask whether someone can look at it and give a time when you can let them in.
+        model_nl: |-
+          Beste meneer De Boer,
+
+          Ik wil graag melden dat het licht in de gezamenlijke hal sinds gisteren niet meer werkt. 's Avonds is het daar erg donker. Kunt u mij laten weten of er iemand kan komen kijken? Morgen ben ik na vier uur thuis en kan ik de deur opendoen.
+
+          Met vriendelijke groet,
+          Sam Bakker
+        rubric_nl:
+          - 'Compleet: de verhuurder weet wat er mis is, waar het probleem is, welke hulp je vraagt en wanneer je de deur kunt opendoen.'
+          - 'Deels compleet: er ontbreekt iets dat de verhuurder nodig heeft om hulp te regelen.'
+          - 'Duidelijk: je vraagt beleefd om hulp en je bericht is makkelijk te begrijpen. Kleine taalfouten zijn geen probleem als de boodschap duidelijk blijft.'
+          - 'Taalcheck: als je of gebruikt, vergelijk dan de volgorde van de woorden met het voorbeeld.'
+        estimated_seconds: 240
+        scheduled_review: false
+
+  - id: midb1.003
+    version: 3
+    status: approved
+    sequence: 3
+    title: Thuiswerken of op kantoor?
+    tags: [werk, keuzes]
+    register: je
+    competency_ids: [competency.voorkeur_toelichten]
+    item_ids: [lex.thuiswerken, lex.concentreren, lex.overleggen, grammar.hoewel]
+    primary_grammar_id: grammar.hoewel
+    content:
+      id: midb1.003.monoloog
+      genre: monologue
+      modality: listening_first
+      text_nl: |-
+        Mijn team probeert deze maand een nieuw rooster uit. Op twee dagen per week mogen we zelf kiezen waar we werken. Mijn collega Eva is graag elke dag op kantoor. Als ze een vraag heeft, loopt ze meteen even naar iemand toe. Dat gaat vaak sneller dan wachten op een antwoord in de chat.
+
+        Ik werk liever twee dagen thuis. Hoewel ik mijn collega's graag zie, kan ik me thuis beter concentreren. Op kantoor hoor ik vaak andere gesprekken, vooral als iedereen tegelijk belt. Thuis gebruik ik de rustige ochtend graag om een lastig verslag te schrijven.
+
+        Op woensdag ga ik wel naar kantoor, omdat we dan samen overleggen. Na het overleg lunchen we meestal met het hele team. Voor mij werkt deze verdeling goed: ik heb tijd om rustig te schrijven en zie mijn collega's toch regelmatig.
+      translation_en: |-
+        My team is trying out a new schedule this month. On two days each week we can choose where to work. My colleague Eva likes being in the office every day. When she has a question, she goes straight over to someone. That's often quicker than waiting for an answer in the chat.
+
+        I'd rather work at home two days a week. Although I like seeing my colleagues, I can concentrate better at home. In the office I often hear other conversations, especially when everyone is on the phone at once. At home I like to use the quiet morning to write a difficult report.
+
+        I do go to the office on Wednesdays because we discuss things as a team then. After that, we usually have lunch with the whole team. This arrangement works for me: I have time to write in peace and still see my colleagues regularly.
+    exercises:
+      - id: midb1.003.understand.gist
+        phase: understand
+        type: choice
+        prompt_nl: Wat vindt de spreker prettig aan het nieuwe rooster?
+        content_id: midb1.003.monoloog
+        competency_ids: [competency.voorkeur_toelichten]
+        item_ids: [lex.thuiswerken, lex.overleggen]
+        options_nl:
+          - De spreker kan op kantoor rustig aan een verslag werken.
+          - De spreker kan voortaan elke dag kiezen waar die werkt.
+          - De spreker kan rustig thuis schrijven en collega's op kantoor blijven zien.
+        correct_option: 3
+        feedback_nl: De combinatie van rust thuis en contact op kantoor past bij de spreker.
+        estimated_seconds: 40
+        scheduled_review: false
+      - id: midb1.003.understand.detail
+        phase: understand
+        type: choice
+        prompt_nl: Waarom werkt Eva graag op kantoor?
+        content_id: midb1.003.monoloog
+        competency_ids: [competency.voorkeur_toelichten]
+        item_ids: [lex.overleggen]
+        options_nl:
+          - Ze kan snel een vraag aan een collega stellen.
+          - Ze schrijft daar makkelijker een verslag.
+          - Ze kan daar beter bellen zonder anderen te storen.
+        correct_option: 1
+        feedback_nl: Eva loopt bij een vraag meteen naar iemand toe. Dat gaat vaak sneller dan wachten op een antwoord in de chat.
+        estimated_seconds: 40
+        scheduled_review: false
+      - id: midb1.003.understand.reason
+        phase: understand
+        type: choice
+        prompt_nl: Waarom gaat de spreker op woensdag naar kantoor?
+        content_id: midb1.003.monoloog
+        competency_ids: [competency.voorkeur_toelichten]
+        item_ids: [lex.overleggen]
+        options_nl:
+          - Omdat het thuis op woensdag te druk is.
+          - Omdat het team dan samen overlegt.
+          - Omdat het verslag die dag af moet zijn.
+        correct_option: 2
+        feedback_nl: Op woensdag overlegt het team samen en lunchen de collega's vaak met elkaar.
+        estimated_seconds: 40
+        scheduled_review: false
+      - id: midb1.003.practice.contrast
+        phase: practice
+        type: cloze
+        prompt_nl: 'Geef een tegenstelling aan. Kies hoewel of omdat. ___ ik graag met anderen werk, schrijf ik mijn verslag toch liever alleen.'
+        content_id: midb1.003.monoloog
+        competency_ids: [competency.voorkeur_toelichten]
+        item_ids: [grammar.hoewel]
+        accepted_answers: [hoewel]
+        feedback_nl: 'Graag met anderen werken en liever alleen schrijven vormen hier een tegenstelling. Daarom past hoewel.'
+        estimated_seconds: 60
+        scheduled_review: false
+      - id: midb1.003.practice.main_clause
+        phase: practice
+        type: cloze
+        prompt_nl: 'Maak één zin. Begin met hoewel en gebruik alle stukjes: thuis / is / het op kantoor gezellig / ik / hoewel / blijf. Schrijf de hele zin: ___.'
+        content_id: midb1.003.monoloog
+        competency_ids: [competency.voorkeur_toelichten]
+        item_ids: [grammar.hoewel, lex.thuiswerken]
+        accepted_answers: ['Hoewel het op kantoor gezellig is, blijf ik thuis.']
+        feedback_nl: 'In de bijzin hoewel het op kantoor gezellig is staat is achteraan. Na de hele bijzin komt blijf vóór ik.'
+        estimated_seconds: 60
+        scheduled_review: false
+      - id: midb1.003.apply.preference
+        phase: apply
+        type: free_response
+        prompt_nl: Een klasgenoot vraagt waar je voor een toets wilt leren. Kies thuis of in de bibliotheek. Schrijf ongeveer 45–70 woorden. Leg uit waarom je die plek kiest en noem één voordeel van de andere plek. Gebruik hoewel om de tegenstelling te laten zien.
+        competency_ids: [competency.voorkeur_toelichten]
+        item_ids: [grammar.hoewel, lex.concentreren]
+        model_nl: Hoewel ik me in de bibliotheek goed kan concentreren, leer ik voor deze toets liever thuis. Ik wil de nieuwe woorden hardop oefenen. In de bibliotheek zou ik daarmee andere mensen storen. Thuis kan ik eerst de woorden oefenen en mijn huisgenoot daarna vragen om me te overhoren.
+        rubric_nl:
+          - 'Compleet: je klasgenoot weet waar je wilt leren en waarom, en ziet welk voordeel de andere plek heeft.'
+          - 'Deels compleet: je keuze, je reden of een voordeel van de andere plek ontbreekt.'
+          - 'Duidelijk: je klasgenoot begrijpt hoe je tot je keuze komt. Kleine taalfouten zijn geen probleem als de boodschap duidelijk blijft.'
+          - 'Taalcheck: verbind je de twee kanten met hoewel? Vergelijk de plaats van de persoonsvorm in de bijzin met het voorbeeld. Begint je zin met die bijzin, kijk dan of de persoonsvorm van de hoofdzin vóór het onderwerp staat.'
+        estimated_seconds: 240
+        scheduled_review: false

@@ -17,7 +17,7 @@ For what the app does, see [PRODUCT.md](PRODUCT.md). For installation and quick 
 - Scheduling is isolated in `scheduler.py` as pure functions, independent of the UI and storage. See [Scheduling](#scheduling) under Components.
 - The learner never grades themselves; the rating comes from the answer check (see [Scheduling](#scheduling)).
 - Launch should take under 2 seconds. The review screen must work without a mouse and support light and dark themes.
-- Out of scope: sync across devices, multi-user support, gamification, reminders, grammar lessons, AI-generated cards.
+- Sync, multiple users, gamification, reminders and AI-generated cards are outside the desktop app's scope. The first three guided Mid-B1 lessons combine vocabulary recall, reading, grammar practice and writing.
 
 ## Components
 
@@ -27,15 +27,18 @@ app/
     app.py           entry point and startup
     db.py            SQLite schema
     loader.py        dataset import, stable card ids, change detection by file hash
+    lesson_content.py  validation and registration of versioned guided lessons
+    lesson_review.py   Markdown teacher packets from validated lesson files
     scheduler.py     FSRS (pure functions)
     checker.py       answer and sentence checking, diff
     focus.py         daily focus unit rotation
     session.py       practice queue: fixed 5-word batch, Learn and Recall, review mix, extra practice
+    guided.py        five-phase guided session, local attempts and shared reviews
     store.py         data access
     settings.py      learner settings
     transfer.py      JSON export and import
-    ui/              PySide6 screens: home, review, curriculum, settings
-  tests/             pytest suite for the non-UI logic
+    ui/              PySide6 screens: home, vocabulary review, guided lesson, curriculum, settings
+  tests/             pytest suite for domain logic and Qt smoke tests
 curriculum/          read-only datasets and level guides (see curriculum/README.md)
 ```
 
@@ -112,7 +115,43 @@ Datasets have no ids. Unit order and card order in the file become `position`.
 
 ### Export format
 
-Export/import is versioned JSON (see `transfer.py`). Version 2 stores the FSRS fields (`stability`, `difficulty`); version 1 files are converted on import. Settings keys that no longer exist are ignored on import.
+Export/import is versioned JSON (see `transfer.py`). Version 2 added FSRS fields (`stability`, `difficulty`). Version 3 adds the current vocabulary batch, retired card and unit references, and guided sessions and attempts, including drafts and typed answers. Import replaces learner data and settings in a single transaction. Retired references use canonical IDs and can restore retained history to a clean database. The importer skips unresolved vocabulary references in older exports. Version 1 converts SM-2 state to FSRS. Version 1 and 2 files lack batch or guided progress, so a restore clears those records and the next vocabulary session builds a batch from restored progress. App versions up to 0.2.0 cannot read v3 files. Settings keys that no longer exist are ignored.
+
+## Guided Mid-B1 lessons
+
+The guided entry uses the next unfinished lesson in sequence. Recall selects at most two distinct due vocabulary cards. An unaided answer changes shared FSRS state only while the same review is still due. The lesson then presents the source as text, two or three keyed comprehension questions, two to four cloze exercises, one typed transfer task, and a model response with a self-comparison rubric. Guided closed answers use exact normalized alternatives with case, spacing and ordinary punctuation tolerance. The legacy checker handles vocabulary recall. Comprehension with the text visible, cloze practice, skips, and open responses never schedule reviews.
+
+The 15-minute guided target is approximate. Both modes count toward the Home practice clock and guided mode uses the existing 30-second idle threshold. The configured vocabulary goal, including its 30-minute default, is separate. Apply keeps the source and model out of view. The optional English hint is recorded when opened. Enter continues or submits most screens. In the multiline response Enter inserts a line break and Ctrl+Enter (Cmd+Enter on macOS) submits. Escape returns Home.
+
+### Lesson authoring
+
+`lesson_content.py` discovers `curriculum/*/*/lessons.yaml` independently of vocabulary datasets. Schema 1 serves the Dutch Mid-B1 band. The [authoring template](../curriculum/dutch/b1/lesson.template.yaml) shows the required fields and optional English and audio fields. The [NT2 teacher packet](mid-b1-increment-1-teacher-packet.md) renders the three current text versions.
+
+| Entity | Contract |
+|---|---|
+| Competency | Stable ID, Dutch can-do and evidence criteria, CEFR mapping, activity from reception, production, interaction or mediation |
+| Learning item | Stable ID, lexical, phrase or grammar type, examples, priority and introduction or recycling role. Lexical items and phrases carry exact legacy unit, Dutch and English strings. Grammar items carry a rule and common error and can describe planned review variants. |
+| Content | Stable ID, genre, planned modality and Dutch source text, with optional English translation. Dialogue turns are written in order in the transcript. Optional audio requires a path under the lesson directory, a file digest, UTF-8 transcript digest, and matching lesson version. Increment 1 renders the transcript for both modalities. |
+| Exercise | ID prefixed by lesson ID and phase, Dutch prompt, estimated seconds, competency and item references, and optional English hint. Understanding uses a one-based keyed choice and feedback. Practice uses one blank, an array of accepted strings, and feedback. These closed exercises refer to the central content. Apply uses a model and rubric. Authored exercises set `scheduled_review: false`. |
+| Lesson | Stable ID, positive version, unique sequence, title, tags, register, one primary and optional secondary competency, three to five lexical or phrase targets and a primary grammar item. The content and the exercises are nested. |
+
+IDs use lowercase ASCII letters, digits and internal periods, hyphens or underscores. IDs are unique across the current curriculum. Keep IDs stable, and increment the lesson version when changing its payload, a referenced target or an asset. Changing only status does not require a version bump. Files are validated before registration, with field locations in warnings. Canonical card IDs are stored per item and a relink requires an explicit reviewed migration. The app enrolls only `approved` lessons by default. `--lesson-drafts` also enables `draft` and `reviewed` for development. `rejected` and `retired` remain unavailable. Set `approved` only after recording the NT2 teacher's approval for the specific version.
+
+From `app/`, use:
+
+```sh
+.venv/bin/python -m src.lesson_content
+.venv/bin/python -m src.lesson_review > ../docs/mid-b1-increment-1-teacher-packet.md
+.venv/bin/daily-dutch --lesson-drafts --db "$(mktemp -d)/preview.sqlite3"
+```
+
+### Persistence and migration
+
+SQLite schema 4 adds `guided_versions` (validated lesson payloads and fingerprints), `guided_legacy_refs` (learning item to legacy card IDs), `guided_sessions` (pinned version, recall plan, current step, draft, hint use and timestamps) and `guided_attempts` (unique lesson and step, result or skip reason, optional local answer, assistance, modality, timestamp and response time for the submission visit). Existing schema migrations and the new table definitions execute in one transaction. A guided recall attempt, review state, legacy review log and counters update together. Only the current unanswered step accepts a submission. Completion records participation and keeps a skipped Apply visible in Curriculum.
+
+The app resumes a saved version from trusted content registered on that machine. A newer current version does not replace an in-progress payload. If the matching version is missing, rejected, retired or invalid, Home reports that it is unavailable and progress remains stored. Exports carry the version and fingerprint with learner data. Restoring to a clean machine requires the corresponding trusted curriculum to resume, since an import cannot grant lesson approval or install content. To recover a missing revision, restore the matching authoring files and restart. Keep a database or JSON backup before changing curriculum versions.
+
+The reading-based slice runs offline. Playback, detailed time budgeting, recording, and automated open-response feedback belong to later increments. The Mid-B1 Increment 1 approval and acceptance record is in the [changelog](changelog/).
 
 ## Integrations
 
@@ -131,11 +170,13 @@ None. The app has no external services, APIs, or network dependencies at runtime
 .venv/bin/pytest
 ```
 
-The suite in `app/tests/` covers the non-UI logic:
+The suite in `app/tests/` covers domain logic and the Qt entry points.
 
 - `tests/test_scheduler.py`: the FSRS maths, learning steps, lapses, leeches, retention, determinism, the rating mapping and the migration.
 - `tests/test_session.py`: the batch, resuming, the Learn and Recall flow, the review cap and time tracking.
 - `tests/test_checker.py`: answer and sentence checking.
+- `tests/test_guided.py`: draft gating, schema validation, lesson version pinning, phase resumption, duplicate-review protection, copied schema-3 migration, and v1–v3 transfer.
+- `tests/test_guided_ui.py`: offscreen Qt keyboard flow through all three approved lessons in standard mode and through vocabulary practice.
 
 ## Security
 
@@ -157,6 +198,8 @@ Runtime options:
 
 - `--db PATH` uses a different database file. You can also set `DAILY_DUTCH_DB`. The default is the per-user data directory (see [PRODUCT.md](PRODUCT.md#where-data-is-stored)).
 - `--curriculum DIR` loads datasets from another folder. You can also set `DAILY_DUTCH_CURRICULUM`.
+- `--lesson-drafts` enables the development preview for draft and reviewed lessons.
+- `--version` prints the app version.
 
 ## Deployment and Release
 
@@ -171,11 +214,10 @@ The curriculum is bundled read-only, and learner data stays in the per-user data
 ### Releasing
 
 1. Follow the completion and release procedure in [AGENTS.md](../AGENTS.md): accepted change requests, release authorization, and documentation sync come before any release step below.
-2. Rename `[Unreleased]` to the new version and date in each archived change request's Release section, or create the release entry as described in [Documentation](#documentation).
-3. Bump `version` in `app/pyproject.toml`, and the version in the README status line.
-4. Read [PRODUCT.md](PRODUCT.md) against the running app and fix anything that no longer matches.
-5. Run the tests, build the package (see Packaging above), and tag the release.
-6. A successful release is traceable to its Git tag (`vX.Y.Z`) and the corresponding `version` in `app/pyproject.toml`.
+2. Bump `version` in `app/pyproject.toml`, `__version__` in `app/src/__init__.py`, and the version in the README status line. The macOS package uses the runtime version.
+3. Check [PRODUCT.md](PRODUCT.md) against the running app, run the tests, and build the package. Verify the package version and commit the release candidate with its active change request records.
+4. Tag the release commit `vX.Y.Z`. Verify that the tag resolves to the commit with the corresponding `app/pyproject.toml` version.
+5. After verification, replace `[Unreleased]` with the version and date in each included change request's Release section. Archive the requests and remove their released backlog entries as described in [AGENTS.md](../AGENTS.md).
 
 ### Recovery
 
