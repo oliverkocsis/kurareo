@@ -41,5 +41,6 @@ Migrate the backlog, update agent instructions and project links, and document r
 
 ## Release
 
-- Date:
-- Version or release reference:
+- Date: 2026-12-11
+- Version or release reference: [v0.2.1](https://github.com/oliverkocsis/kurareo/tree/v0.2.1)
+- Verified on GitHub at commit `5c65134a67bde8bea17b3d91e3290bc7bcd602be`.
