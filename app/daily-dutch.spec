@@ -4,6 +4,7 @@
 
 import os
 import sys
+from runpy import run_path
 
 a = Analysis(
     ["main.py"],
@@ -23,9 +24,11 @@ exe = EXE(
 coll = COLLECT(exe, a.binaries, a.datas, name="Daily Dutch")
 
 if sys.platform == "darwin":
+    app_version = run_path(os.path.join(SPECPATH, "src", "__init__.py"))["__version__"]
     app = BUNDLE(
         coll,
         name="Daily Dutch.app",
         bundle_identifier="com.kurareo.dailydutch",
+        version=app_version,
         info_plist={"NSHighResolutionCapable": True},
     )
