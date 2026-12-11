@@ -170,16 +170,18 @@ The curriculum is bundled read-only, and learner data stays in the per-user data
 
 ### Releasing
 
-1. Follow the completion and release procedure in [AGENTS.md](../AGENTS.md): accepted change requests, release authorization, and documentation sync come before any release step below.
-2. Rename `[Unreleased]` to the new version and date in each archived change request's Release section, or create the release entry as described in [Documentation](#documentation).
-3. Bump `version` in `app/pyproject.toml`, and the version in the README status line.
-4. Read [PRODUCT.md](PRODUCT.md) against the running app and fix anything that no longer matches.
-5. Run the tests, build the package (see Packaging above), and tag the release.
-6. A successful release is traceable to its Git tag (`vX.Y.Z`) and the corresponding `version` in `app/pyproject.toml`.
+1. Follow [AGENTS.md](../AGENTS.md): present the verified implementation and wait for explicit acceptance for release. That acceptance covers documentation updates, commits, pushes, any required merges, release, and closeout.
+2. Synchronize the product and technical documentation with the accepted behavior. Set the same version in [pyproject.toml](../app/pyproject.toml), the [runtime version](../app/src/__init__.py), and the [README status line](../README.md). Check that neither a local nor a published tag already uses the version. Keep the change request active and leave its Release fields blank.
+3. Run the tests, build the package, and verify its version and launch without touching the learner's database (use `--db` with a temporary path). Record the results in the active request and commit the release candidate with the synchronized documentation.
+4. Integrate the candidate into `origin/main`. For a candidate on local `main`, push a normal fast-forward with `git push origin main`. If work is on a branch or GitHub requires a pull request, push the branch, merge the approved candidate into `main`, and verify the resulting integrated commit before tagging. Never force-push to release.
+5. Create an annotated tag `vX.Y.Z` at the verified candidate commit on `main` and push it explicitly with `git push origin refs/tags/vX.Y.Z`. Verify with `git ls-remote origin 'refs/tags/vX.Y.Z^{}'` that the published tag resolves to the same candidate commit and that the tagged source and tested package report the same version. The verified Git tag is the release reference; a separate GitHub Release is not required.
+6. Only after verification, fill in the active request's Release fields and move it to `docs/changelog/YYYYMMDD_change-request-title.md`, using the actual release date and original title. Do not edit prior archives. Remove the released backlog item (or the file if it is now empty), commit the archive and backlog together, and integrate that commit into `origin/main` using the same workflow as the candidate. Confirm the closeout commit is on the remote. Do not move the release tag to the closeout commit.
 
 ### Recovery
 
 If a release step fails, retain the active change request records and backlog items, record the failure in the change request's Validation section, and retry from the failed step. Do not archive a change request or remove its backlog item until the release is confirmed successful.
+
+To roll back an installed version, use the package from the previous verified tag and restore a compatible backup or a copy of the pre-upgrade database if necessary. Do not overwrite the current learner data without preserving a copy. To restore previous behavior on published `main`, use a reviewed revert or follow-up commit, verify it, and release it under a new version. Do not rewrite published history or move an existing release tag.
 
 ## Operations
 
@@ -194,8 +196,10 @@ Each fact has one home. Link to it from elsewhere instead of copying it.
 | [README](../README.md) | What is this and how do I start? | One-paragraph pitch, quick start, links. Keep it under one screen. | Feature details, architecture, history |
 | [PRODUCT.md](PRODUCT.md) | What does the app do, for whom, and how does it behave? | Product definition, features, business rules, non-functional requirements, end-user instructions | Internals, implementation detail |
 | [DEVELOPMENT.md](DEVELOPMENT.md) (this document) | How does it work and how do I change it? | Architecture, data model, dataset format, tests, code layout, packaging, release, this policy | End-user instructions, per-release history |
-| [BACKLOG.md](BACKLOG.md) | What is planned next? | Prioritised change requests with context and requirements | Shipped work (remove it when released), design of shipped features |
+| [Backlog](backlog/) | What is planned next? | Related change requests grouped in `NNNN-title.md` files, ordered by four-digit priority prefix | Shipped work (remove it when released), design of shipped features |
 | [Changelog](changelog/) | What changed, and when, per release? | One file per change request: original request, plan, updates, decisions, validation, release record | Routine code edits, full conversations |
+
+Use multiples of 100 for new backlog files, and insert between existing prefixes when needed. Within each file, list requests in priority order with one level-two heading per request and **Context** and **Requirements** sections. Use the [change request template](../AGENTS.md#change-request-template) when development starts. Review archived records newest first; if a date/title filename collides, append the next unused numeric suffix before `.md`.
 
 ### What to update
 

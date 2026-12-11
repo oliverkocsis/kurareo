@@ -28,7 +28,7 @@ cd app
 - [Agent instructions](AGENTS.md)
 - [Product specification](docs/PRODUCT.md)
 - [Development documentation](docs/DEVELOPMENT.md)
-- [Backlog](docs/BACKLOG.md)
+- [Backlog](docs/backlog/)
 - [Changelog](docs/changelog/)
 - [Curriculum](curriculum/README.md): the CEFR levels and the vocabulary the app teaches.
 

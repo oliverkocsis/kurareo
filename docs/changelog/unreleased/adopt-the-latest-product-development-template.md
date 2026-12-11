@@ -1,0 +1,39 @@
+# Adopt the latest product development template
+
+## Original Request
+
+The owner directed the project setup to be updated from the [upstream handbook](https://github.com/oliverkocsis/product-building-toolkit/blob/main/handbooks/product-development-template.md), then committed, pushed, and released. GitHub returned handbook blob `96a0b9feaf3f7e592b15eb2ee007edbee6d01462` from `main`.
+
+```md
+## Adopt the latest product development template
+
+**Context**
+
+Daily Dutch uses an older version of the product development template. Update the repository workflow without changing the app or curriculum behavior on main.
+
+**Requirements**
+
+- Align the repository setup with the latest handbook, including the grouped, prioritized backlog and embedded change request template.
+- Document one explicit acceptance for release and the Git workflow for publishing, verifying, and closing out a release.
+- Preserve the Mid-B1 pilot scope, existing release archives, and the project-specific teacher instruction. Keep the guided lesson release on its dedicated branch.
+```
+
+## Implementation Plan
+
+Migrate the backlog, update agent instructions and project links, and document release and recovery on the existing Git workflow. Verify the migration without including unrelated work.
+
+## Technical Decisions
+
+- Keep archived records unchanged. Keep the pilot's shared requirements in a linked reference and its four increments in priority order in one backlog file.
+- Keep main based on the 0.2.0 app. A setup-only release uses the next patch version, 0.2.1, without incorporating the separate 0.3.0 branch.
+- Publish releases as Git tags on main, consistent with the project's release convention. Push the release candidate and the post-release archive as separate commits.
+
+## Validation
+
+- The existing macOS test suite passed: 71 tests. The setup change does not modify the app or curriculum.
+- Verified the backlog item snapshot, migrated pilot tasks, local documentation links, and unchanged release archives. The version bump, package verification, tag, and closeout are pending acceptance for release.
+
+## Release
+
+- Date:
+- Version or release reference:
