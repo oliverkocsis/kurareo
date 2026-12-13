@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from ..checker import CheckResult, Status
 from ..session import Item, ItemKind, Pause, PracticeSession
-from ..store import Store
+from ..store import Store, Unit
 from . import theme
 from .widgets import card_frame, esc, format_minutes, label
 
@@ -205,8 +205,8 @@ class ReviewScreen(QWidget):
         self._enter_shortcuts = [shortcut(k, self._enter) for k in (Qt.Key_Return, Qt.Key_Enter)]
 
     # --------------------------------------------------------------- lifecycle
-    def start(self) -> None:
-        self.session = PracticeSession(self.store)
+    def start(self, unit: Unit) -> None:
+        self.session = PracticeSession(self.store, unit=unit)
         self._pending_seconds = 0
         self._since_flush = 0
         self._watcher.last = time.monotonic()
@@ -352,9 +352,12 @@ class ReviewScreen(QWidget):
             return
         self._response_ms = int((time.monotonic() - self._asked_at) * 1000)
         self.result = self.session.check(self.item, self.input.text())
-        self._show_feedback(self.item, self.result)
+        leech = self.session.is_leech(self.item, self.result)
+        seconds, self._pending_seconds, self._since_flush = self._pending_seconds, 0, 0
+        self.session.answer(self.item, self.result, self._response_ms, active_seconds=seconds)
+        self._show_feedback(self.item, self.result, leech)
 
-    def _show_feedback(self, item: Item, result: CheckResult) -> None:
+    def _show_feedback(self, item: Item, result: CheckResult, leech: bool) -> None:
         c = theme.colors()
         color = {Status.CORRECT: c.correct, Status.ALMOST: c.almost, Status.WRONG: c.wrong}[result.status]
         note = f' <span style="font-weight:400; color:{c.muted}">{esc(result.note)}</span>' if result.note else ""
@@ -380,7 +383,6 @@ class ReviewScreen(QWidget):
             self.feedback.show()
             self._set_phase(Phase.FEEDBACK)
             return
-        leech = self.session and self.session.is_leech(item, result)
         self.next_label.setText("This word keeps slipping: try a mnemonic or say it in a sentence." if leech else "")
         self.feedback.show()
         self._set_phase(Phase.FEEDBACK)
@@ -388,8 +390,6 @@ class ReviewScreen(QWidget):
     def _continue_after_feedback(self) -> None:
         if self.phase != Phase.FEEDBACK or not self.item or not self.session:
             return
-        seconds, self._pending_seconds, self._since_flush = self._pending_seconds, 0, 0
-        self.session.answer(self.item, self.result, self._response_ms, active_seconds=seconds)
         self._next()
 
     def _show_paused(self) -> None:
@@ -399,14 +399,14 @@ class ReviewScreen(QWidget):
         if self.session.pause == Pause.OFFER_EXTRA:
             self.prompt.setText("Nothing is due right now.")
             self.paused_text.setText(
-                "There are no new cards left in the active levels. You can keep going with extra practice on the cards that come due soonest, "
+                "There are no new cards left in this unit. You can keep going with extra practice on the cards that come due soonest, "
                 "or stop here. Extra practice doesn't push cards further out; a miss brings a card back."
             )
             self.extra_button.show()
         else:
             self.prompt.setText("Nothing to practise yet.")
             self.paused_text.setText(
-                "There are no new cards. Check the active levels in Settings."
+                "There are no cards in this unit. You can choose another unit from Home."
             )
             self.extra_button.hide()
         self._set_phase(Phase.PAUSED)

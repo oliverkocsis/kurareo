@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 DIRECTIONS = ("en_nl", "nl_en")
 
@@ -85,6 +85,17 @@ CREATE TABLE IF NOT EXISTS batch_cards (
     card_id  TEXT PRIMARY KEY REFERENCES cards(id),
     position INTEGER NOT NULL,
     recalled INTEGER NOT NULL DEFAULT 0  -- the recalls right after learning are done
+);
+
+CREATE TABLE IF NOT EXISTS unit_navigation (
+    unit_id       TEXT PRIMARY KEY REFERENCES units(id),
+    last_opened   REAL,
+    hidden        INTEGER NOT NULL DEFAULT 0,
+    card_id       TEXT REFERENCES cards(id),
+    kind          TEXT,
+    direction     TEXT,
+    retried       INTEGER NOT NULL DEFAULT 0,
+    review_streak INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS daily_session (

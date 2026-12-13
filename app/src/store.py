@@ -76,6 +76,15 @@ class UnitProgress:
     learned: int
 
 
+@dataclass(frozen=True)
+class ResumePoint:
+    card_id: str
+    kind: str
+    direction: str = "en_nl"
+    retried: bool = False
+    review_streak: int = 0
+
+
 _CARD_COLS = "c.id, c.unit_id, c.position, c.english, c.dutch, c.type, c.example_nl, c.forms, c.example_en"
 _STATE_COLS = "rs.direction, rs.stability, rs.difficulty, rs.interval_days, rs.due_at, rs.reps, rs.lapses, rs.last_reviewed_at"
 
@@ -160,7 +169,7 @@ class Store:
         if not unit_id:
             return None
         row = self.conn.execute(
-            "SELECT id, language, level, title, position FROM units WHERE id = ?", (unit_id,)
+            "SELECT id, language, level, title, position FROM units WHERE id = ? AND retired = 0", (unit_id,)
         ).fetchone()
         return _unit(row) if row else None
 
@@ -186,9 +195,13 @@ class Store:
         return _card(row) if row else None
 
     # ------------------------------------------------------------------- batch
-    def batch(self) -> list[BatchEntry]:
-        """The current batch in order (cards of inactive levels and retired cards are left out)."""
-        active, keys = self._active_sql()
+    def _practice_filter(self, unit_id: Optional[str]) -> tuple[str, list[str]]:
+        # A direct choice is available even when its level isn't a recommendation preference.
+        return ("u.id = ?", [unit_id]) if unit_id is not None else self._active_sql()
+
+    def batch(self, unit_id: Optional[str] = None) -> list[BatchEntry]:
+        """Current batch in order, optionally restricted to one directly selected unit."""
+        active, keys = self._practice_filter(unit_id)
         rows = self.conn.execute(
             f"SELECT {_CARD_COLS}, b.recalled, "
             "(SELECT COUNT(*) FROM review_state rs WHERE rs.card_id = c.id AND rs.due_at IS NOT NULL) AS introduced, "
@@ -207,13 +220,69 @@ class Store:
             self.conn.execute("INSERT OR IGNORE INTO batch_cards(card_id, position) VALUES (?, ?)",
                               (card_id, position))
 
-    def clear_batch(self) -> None:
+    def clear_batch(self, unit_id: Optional[str] = None) -> None:
         with self.conn:
-            self.conn.execute("DELETE FROM batch_cards")
+            if unit_id is None:
+                self.conn.execute("DELETE FROM batch_cards")
+            else:
+                self.conn.execute(
+                    "DELETE FROM batch_cards WHERE card_id IN (SELECT id FROM cards WHERE unit_id = ?)",
+                    (unit_id,),
+                )
 
     def mark_recalled(self, card_id: str) -> None:
         with self.conn:
             self.conn.execute("UPDATE batch_cards SET recalled = 1 WHERE card_id = ?", (card_id,))
+
+    def touch_unit(self, unit_id: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO unit_navigation(unit_id, last_opened) VALUES (?, ?) "
+                "ON CONFLICT(unit_id) DO UPDATE SET last_opened = excluded.last_opened",
+                (unit_id, self.clock()),
+            )
+
+    def hide_unit(self, unit_id: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO unit_navigation(unit_id, hidden) VALUES (?, 1) "
+                "ON CONFLICT(unit_id) DO UPDATE SET hidden = 1", (unit_id,),
+            )
+
+    def restore_hidden_units(self) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE unit_navigation SET hidden = 0 WHERE hidden = 1")
+
+    def resume_point(self, unit_id: str) -> Optional[ResumePoint]:
+        row = self.conn.execute(
+            "SELECT n.card_id, n.kind, n.direction, n.retried, n.review_streak "
+            "FROM unit_navigation n JOIN cards c ON n.card_id = c.id "
+            "WHERE n.unit_id = ? AND c.unit_id = n.unit_id AND c.retired = 0",
+            (unit_id,),
+        ).fetchone()
+        return ResumePoint(*row) if row else None
+
+    def _write_resume(self, unit_id: str, point: Optional[ResumePoint]) -> None:
+        values = (point.card_id, point.kind, point.direction, point.retried, point.review_streak) if point else (
+            None, None, None, 0, 0,
+        )
+        self.conn.execute(
+            "INSERT INTO unit_navigation(unit_id, card_id, kind, direction, retried, review_streak) "
+            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(unit_id) DO UPDATE SET card_id = excluded.card_id, "
+            "kind = excluded.kind, direction = excluded.direction, retried = excluded.retried, "
+            "review_streak = excluded.review_streak",
+            (unit_id, *values),
+        )
+
+    def save_resume(self, unit_id: str, point: ResumePoint) -> None:
+        with self.conn:
+            self._write_resume(unit_id, point)
+
+    def advance_recall(self, card: Card, point: Optional[ResumePoint]) -> None:
+        with self.conn:
+            if point is None or point.card_id != card.id:
+                self.conn.execute("UPDATE batch_cards SET recalled = 1 WHERE card_id = ?", (card.id,))
+            self._write_resume(card.unit_id, point)
 
     def card(self, card_id: str) -> Optional[Card]:
         row = self.conn.execute(f"SELECT {_CARD_COLS} FROM cards c WHERE c.id = ?", (card_id,)).fetchone()
@@ -227,8 +296,9 @@ class Store:
         ).fetchone()
         return _state(row) if row else CardState()
 
-    def _query_entries(self, where: str, params: Iterable, order: str, limit: int) -> list[DueEntry]:
-        active, keys = self._active_sql()
+    def _query_entries(self, where: str, params: Iterable, order: str, limit: int,
+                       unit_id: Optional[str] = None) -> list[DueEntry]:
+        active, keys = self._practice_filter(unit_id)
         rows = self.conn.execute(
             f"SELECT {_CARD_COLS}, {_STATE_COLS} FROM review_state rs "
             "JOIN cards c ON c.id = rs.card_id JOIN units u ON u.id = c.unit_id "
@@ -238,7 +308,7 @@ class Store:
         ).fetchall()
         return [DueEntry(_card(r), r["direction"], _state(r)) for r in rows]
 
-    def due_entries(self, now: float, limit: int = 10) -> list[DueEntry]:
+    def due_entries(self, now: float, limit: int = 10, *, unit_id: Optional[str] = None) -> list[DueEntry]:
         """Due cards: in-session learning first, then oldest due day, weakest first."""
         return self._query_entries(
             "rs.due_at <= ?", (now,),
@@ -246,15 +316,16 @@ class Store:
             "CASE WHEN rs.interval_days < 1 THEN rs.due_at END ASC, "
             f"CAST(rs.due_at / {DAY} AS INTEGER) ASC, rs.difficulty DESC, rs.lapses DESC, rs.due_at ASC",
             limit,
+            unit_id,
         )
 
-    def upcoming_learning(self, now: float, limit: int = 5) -> list[DueEntry]:
+    def upcoming_learning(self, now: float, limit: int = 5, *, unit_id: Optional[str] = None) -> list[DueEntry]:
         """Learning cards that come due later in this session, soonest first."""
-        return self._query_entries("rs.due_at > ? AND rs.interval_days < 1", (now,), "rs.due_at ASC", limit)
+        return self._query_entries("rs.due_at > ? AND rs.interval_days < 1", (now,), "rs.due_at ASC", limit, unit_id)
 
-    def soonest_entries(self, now: float, limit: int = 50) -> list[DueEntry]:
+    def soonest_entries(self, now: float, limit: int = 50, *, unit_id: Optional[str] = None) -> list[DueEntry]:
         """Introduced cards that aren't due yet, soonest first (for extra practice)."""
-        return self._query_entries("rs.due_at > ?", (now,), "rs.due_at ASC, rs.difficulty DESC", limit)
+        return self._query_entries("rs.due_at > ?", (now,), "rs.due_at ASC, rs.difficulty DESC", limit, unit_id)
 
     def due_count(self, now: float) -> int:
         active, keys = self._active_sql()
@@ -265,10 +336,10 @@ class Store:
             (*keys, now),
         ).fetchone()[0]
 
-    def has_introduced(self) -> bool:
-        return bool(self._query_entries("1", (), "rs.due_at", 1))
+    def has_introduced(self, unit_id: Optional[str] = None) -> bool:
+        return bool(self._query_entries("1", (), "rs.due_at", 1, unit_id))
 
-    def introduce_card(self, card_id: str, now: float, today: str) -> None:
+    def introduce_card(self, card_id: str, now: float, today: str, *, resume_unit: Optional[str] = None) -> None:
         """Mark a new card as introduced: both directions get tested a little later."""
         with self.conn:
             for offset, direction in enumerate(DIRECTIONS, start=1):
@@ -278,10 +349,12 @@ class Store:
                     (now + offset * LEARN_SECONDS, card_id, direction),
                 )
             self._bump_daily(today, new=1)
+            if resume_unit is not None:
+                self._write_resume(resume_unit, ResumePoint(card_id, "recall"))
 
     def record_review(self, card_id: str, direction: str, state: CardState, rating: Rating,
                       answer: str, response_ms: Optional[int], now: float, today: str,
-                      seconds: int = 0) -> None:
+                      seconds: int = 0, *, resume_unit: Optional[str] = None) -> None:
         """Save the new state, the log entry and today's counters in one transaction."""
         with self.conn:
             self.conn.execute(
@@ -296,6 +369,8 @@ class Store:
                 (card_id, now, direction, Rating(rating).name.lower(), answer, response_ms),
             )
             self._bump_daily(today, reviewed=1, seconds=seconds)
+            if resume_unit is not None:
+                self._write_resume(resume_unit, None)
 
     # -------------------------------------------------------------------- daily
     def daily(self, date: str) -> Daily:

@@ -109,13 +109,15 @@ class MainWindow(QMainWindow):
         if screen in self.nav_buttons:
             self.nav_buttons[screen].setChecked(True)
         if screen is self.home:
-            self.home.practice.setFocus()
+            self.home.focus_catalog()
 
-    def start_practice(self) -> None:
+    def start_practice(self, unit_id: str) -> None:
         if self.stack.currentWidget() is not self.home:
             return
-        self.show_screen(self.review)
-        self.review.start()
+        unit = self.store.unit(unit_id)
+        if unit is not None:
+            self.show_screen(self.review)
+            self.review.start(unit)
 
     def _settings_changed(self, settings: Settings) -> None:
         apply_theme(QApplication.instance(), settings.theme)

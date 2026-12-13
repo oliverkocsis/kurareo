@@ -8,7 +8,7 @@ from src.loader import sync_curriculum
 from src.scheduler import Rating
 from src.session import PracticeSession
 from src.store import Store
-from src.transfer import TransferError, export_to_file, import_from_file
+from src.transfer import TransferError, export_data, export_to_file, import_data, import_from_file
 
 
 def test_export_import_round_trip(tmp_path, store, curriculum, clock):
@@ -40,6 +40,28 @@ def test_rejects_foreign_files(tmp_path, store):
     bad.write_text('{"hello": 1}')
     with pytest.raises(TransferError):
         import_from_file(store.conn, bad)
+
+
+def test_backup_restores_checkpoint_and_legacy_backup_drops_stale_cursor(store, curriculum, clock):
+    unit = store.units_in_order()[0]
+    session = PracticeSession(store, unit=unit)
+    session.mark_introduced(session.next_item())
+    recall = session.next_item()
+    session.answer(recall, session.check(recall, recall.answer))
+    expected = session.next_item()
+    backup = export_data(store.conn)
+    with connect(":memory:") as other:
+        sync_curriculum(other, curriculum)
+        import_data(other, backup)
+        restored = Store(other, clock=clock)
+        item = PracticeSession(restored, unit=unit).next_item()
+        assert (item.kind, item.card) == (expected.kind, expected.card)
+
+        backup["version"] = 2
+        del backup["batch_cards"], backup["unit_navigation"]
+        import_data(other, backup)
+        assert restored.resume_point(unit.id) is None
+        assert restored.batch(unit.id) == []
 
 
 def test_daily_goal_is_always_on_and_moves_in_five_minute_steps(store):

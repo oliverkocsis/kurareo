@@ -1,9 +1,8 @@
 """Export and import the learner's data as JSON.
 
-The curriculum itself comes from the dataset files, so only learner data is
-exported: settings, review state, review log and daily sessions. Import replaces
-the learner data in the database; entries for cards that no longer exist are
-skipped.
+The curriculum itself comes from the dataset files. The backup stores progress,
+history, settings, and in-progress unit navigation. Import replaces the learner
+data in the database; entries for cards that no longer exist are skipped.
 """
 
 from __future__ import annotations
@@ -15,10 +14,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
+from .db import DIRECTIONS
+from .session import ItemKind
 from .settings import Settings, load_settings, save_settings
 
 FORMAT = "daily-dutch-export"
-FORMAT_VERSION = 2  # 2: FSRS stability and difficulty replace SM-2 ease
+FORMAT_VERSION = 3  # 2: FSRS state; 3: batches and per-unit navigation
 
 
 class TransferError(ValueError):
@@ -65,6 +66,11 @@ def export_data(conn: sqlite3.Connection) -> dict:
             "SELECT date, focus_unit_id, seconds_active, cards_reviewed, new_cards_added "
             "FROM daily_session ORDER BY date"
         ),
+        "batch_cards": rows("SELECT card_id, position, recalled FROM batch_cards ORDER BY position"),
+        "unit_navigation": rows(
+            "SELECT unit_id, last_opened, hidden, card_id, kind, direction, retried, review_streak "
+            "FROM unit_navigation ORDER BY unit_id"
+        ),
     }
 
 
@@ -79,12 +85,14 @@ def import_data(conn: sqlite3.Connection, data: dict) -> ImportReport:
     if int(data.get("version", 0)) > FORMAT_VERSION:
         raise TransferError("This export was made by a newer version of the app.")
     report = ImportReport()
-    cards = {r[0] for r in conn.execute("SELECT id FROM cards")}
+    cards = dict(conn.execute("SELECT id, unit_id FROM cards"))
     units = {r[0] for r in conn.execute("SELECT id FROM units")}
     try:
         with conn:
             conn.execute("DELETE FROM review_log")
             conn.execute("DELETE FROM daily_session")
+            conn.execute("DELETE FROM batch_cards")
+            conn.execute("DELETE FROM unit_navigation")
             conn.execute(
                 "UPDATE review_state SET stability=0, difficulty=0, interval_days=0, due_at=NULL, reps=0, "
                 "lapses=0, last_reviewed_at=NULL"
@@ -120,6 +128,7 @@ def import_data(conn: sqlite3.Connection, data: dict) -> ImportReport:
                      int(day.get("cards_reviewed", 0)), int(day.get("new_cards_added", 0))),
                 )
                 report.days += 1
+            _restore_navigation(conn, data, cards, units, report)
     except (KeyError, TypeError, ValueError, sqlite3.Error) as exc:
         raise TransferError(f"The export file is damaged: {exc}") from exc
     if isinstance(data.get("settings"), dict):
@@ -129,6 +138,36 @@ def import_data(conn: sqlite3.Connection, data: dict) -> ImportReport:
         except TypeError:
             pass
     return report
+
+
+def _restore_navigation(conn: sqlite3.Connection, data: dict, cards: dict, units: set,
+                        report: ImportReport) -> None:
+    for entry in data.get("batch_cards", []):
+        if entry["card_id"] not in cards:
+            report.skipped += 1
+            continue
+        conn.execute(
+            "INSERT INTO batch_cards(card_id, position, recalled) VALUES (?, ?, ?)",
+            (entry["card_id"], int(entry["position"]), int(bool(entry["recalled"]))),
+        )
+    for entry in data.get("unit_navigation", []):
+        unit_id = entry["unit_id"]
+        if unit_id not in units:
+            report.skipped += 1
+            continue
+        card_id, kind, direction = entry.get("card_id"), entry.get("kind"), entry.get("direction")
+        if card_id is not None:
+            if cards.get(card_id) != unit_id:
+                report.skipped += 1
+                card_id = kind = direction = None
+            elif kind not in {item_kind.value for item_kind in ItemKind} or direction not in DIRECTIONS:
+                raise ValueError("Invalid unit resume point")
+        conn.execute(
+            "INSERT INTO unit_navigation(unit_id, last_opened, hidden, card_id, kind, direction, retried, review_streak) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (unit_id, entry.get("last_opened"), int(bool(entry.get("hidden"))), card_id, kind,
+             direction, int(bool(entry.get("retried"))), int(entry.get("review_streak", 0))),
+        )
 
 
 def import_from_file(conn: sqlite3.Connection, path: Path) -> ImportReport:

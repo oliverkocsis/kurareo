@@ -19,7 +19,7 @@ from typing import Callable, Optional
 from .checker import CheckResult, Status, check_answer, check_sentence
 from .focus import current_focus
 from .scheduler import CardState, Rating, schedule
-from .store import BatchEntry, Card, DueEntry, Store, Unit
+from .store import BatchEntry, Card, DueEntry, ResumePoint, Store, Unit
 
 BATCH_SIZE = 5
 MAX_REVIEWS_BETWEEN_NEW = 4  # due reviews served between two new words (fewer when fewer are due)
@@ -83,7 +83,8 @@ class Item:
 
 
 class PracticeSession:
-    def __init__(self, store: Store, clock: Optional[Callable[[], float]] = None):
+    def __init__(self, store: Store, clock: Optional[Callable[[], float]] = None, *,
+                 unit: Optional[Unit] = None):
         self.store = store
         self.clock = clock or store.clock or time.time
         self.extra_mode = False
@@ -94,7 +95,9 @@ class PracticeSession:
         self._pending: list[Item] = []  # recalls that follow a newly learned card, in order
         self.reviewed = 0
         self.introduced = 0
-        self.focus: Optional[Unit] = None
+        self.focus = unit
+        self.unit_id = unit.id if unit else None
+        self._checkpoint: Optional[Item] = None
         self._resume()
 
     # ------------------------------------------------------------------ queue
@@ -108,17 +111,18 @@ class PracticeSession:
 
     def _ensure_batch(self, today: str) -> list[BatchEntry]:
         """The current batch, or the next one when the last is verified (or none exists yet)."""
-        batch = self.store.batch()
-        if batch and not all(e.verified for e in batch):
+        batch = self.store.batch(self.unit_id)
+        if batch and not all(e.verified and (e.recalled or self.unit_id is None) for e in batch):
             return batch
-        self.store.clear_batch()
+        self.store.clear_batch(self.unit_id)
         for _ in range(BATCH_SIZE):
-            self.focus = current_focus(self.store, today)
+            if self.unit_id is None:
+                self.focus = current_focus(self.store, today)
             card = self.store.next_new_card(self.focus.id) if self.focus else None
             if card is None:
                 break
             self.store.add_to_batch(card.id)
-        return self.store.batch()
+        return self.store.batch(self.unit_id)
 
     def _recalls_for(self, card: Card) -> list[Item]:
         items = [Item(ItemKind.RECALL, card, "en_nl")]
@@ -129,17 +133,43 @@ class PracticeSession:
     def _resume(self) -> None:
         """Pick up where the learner left off: unfinished recalls after a word they just learned."""
         today = self.store.today(self.clock())
-        self.focus = current_focus(self.store, today)
+        if self.unit_id is None:
+            self.focus = current_focus(self.store, today)
+        else:
+            self.store.touch_unit(self.unit_id)
+            point = self.store.resume_point(self.unit_id)
+            if point:
+                card = self.store.card(point.card_id)
+                kind = ItemKind(point.kind)
+                state = self.store.get_state(card.id, point.direction)
+                self._checkpoint = Item(kind, card, point.direction, state, retried=point.retried)
+                self._reviews_since_new = point.review_streak
+                self.extra_mode = kind == ItemKind.EXTRA
         for entry in self._ensure_batch(today):
             if entry.introduced and not entry.recalled:
-                self._pending.extend(self._recalls_for(entry.card))
+                recalls = self._recalls_for(entry.card)
+                if self._checkpoint and self._checkpoint.card.id == entry.card.id:
+                    recalls = recalls[1:] if self._checkpoint.kind == ItemKind.RECALL else []
+                self._pending.extend(recalls)
 
     def batch_progress(self) -> tuple[int, int]:
         """(words in the current batch that are verified, words in the batch)."""
-        batch = self.store.batch()
+        batch = self.store.batch(self.unit_id)
         return sum(e.verified for e in batch), len(batch)
 
     def next_item(self) -> Optional[Item]:
+        if self._checkpoint is not None:
+            item, self._checkpoint = self._checkpoint, None
+            return replace(item, started_at=self.clock())
+        item = self._next_item()
+        if item is not None and self.unit_id is not None:
+            self.store.save_resume(self.unit_id, self._point(item))
+        return item
+
+    def _point(self, item: Item) -> ResumePoint:
+        return ResumePoint(item.card.id, item.kind.value, item.direction, item.retried, self._reviews_since_new)
+
+    def _next_item(self) -> Optional[Item]:
         now = self.clock()
         today = self.store.today(now)
         self.pause = None
@@ -148,7 +178,7 @@ class PracticeSession:
 
         batch = self._ensure_batch(today)
         waiting = next((e.card for e in batch if not e.introduced), None)
-        due = self._pick(self.store.due_entries(now))
+        due = self._pick(self.store.due_entries(now, unit_id=self.unit_id))
         if waiting is not None and (due is None or self._reviews_since_new >= MAX_REVIEWS_BETWEEN_NEW):
             return Item(ItemKind.NEW, waiting, started_at=now)
         if due is not None:
@@ -156,12 +186,12 @@ class PracticeSession:
             return Item(ItemKind.REVIEW, due.card, due.direction, due.state, now)
 
         # Nothing due and no new card: learning cards from this session come back early.
-        learning = self._pick(self.store.upcoming_learning(now))
+        learning = self._pick(self.store.upcoming_learning(now, unit_id=self.unit_id))
         if learning is not None:
             return Item(ItemKind.REVIEW, learning.card, learning.direction, learning.state, now)
 
         if self.extra_mode:
-            entries = self.store.soonest_entries(now)
+            entries = self.store.soonest_entries(now, unit_id=self.unit_id)
             extra = self._pick(entries, self._extra_seen)
             if extra is None and entries:  # went through all of them; start another round
                 self._extra_seen.clear()
@@ -169,7 +199,7 @@ class PracticeSession:
             if extra is not None:
                 return Item(ItemKind.EXTRA, extra.card, extra.direction, extra.state, now)
 
-        self.pause = Pause.OFFER_EXTRA if self.store.has_introduced() else Pause.DONE
+        self.pause = Pause.OFFER_EXTRA if self.store.has_introduced(self.unit_id) else Pause.DONE
         return None
 
     def start_extra_practice(self) -> None:
@@ -179,7 +209,7 @@ class PracticeSession:
     def mark_introduced(self, item: Item) -> None:
         """The learner has seen a new card; it is tested later in the session."""
         now = self.clock()
-        self.store.introduce_card(item.card.id, now, self.store.today(now))
+        self.store.introduce_card(item.card.id, now, self.store.today(now), resume_unit=self.unit_id)
         self._reviews_since_new = 0
         self._last_card_id = item.card.id
         self.introduced += 1
@@ -212,7 +242,11 @@ class PracticeSession:
         if not item.scheduled:
             if result.status == Status.WRONG and not item.retried and item.kind == ItemKind.RECALL:
                 self._pending.insert(0, replace(item, retried=True))
-            if not any(p.card.id == item.card.id for p in self._pending):
+            if self.unit_id is not None:
+                next_recall = self._point(self._pending[0]) if self._pending else None
+                self.store.advance_recall(item.card, next_recall)
+                self.add_active_seconds(active_seconds)
+            elif not any(p.card.id == item.card.id for p in self._pending):
                 self.store.mark_recalled(item.card.id)  # all recalls of this word are done
             return None
         return self.rate(item, rating_for(result), result, response_ms, active_seconds)
@@ -225,6 +259,7 @@ class PracticeSession:
             item.card.id, item.direction, new_state, rating,
             result.status.value if result else "", response_ms, now, self.store.today(now),
             seconds=active_seconds,
+            resume_unit=self.unit_id,
         )
         self._last_card_id = item.card.id
         if item.kind == ItemKind.EXTRA:

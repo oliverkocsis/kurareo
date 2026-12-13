@@ -91,6 +91,9 @@ def _stylesheet(c: Colors) -> str:
     }}
     QPushButton:hover {{ border-color: {c.accent}; }}
     QPushButton:focus {{ border-color: {c.accent}; }}
+    QPushButton#unitCard {{ padding: 0; border-width: 2px; }}
+    QLabel#catalogAction {{ color: {c.accent}; font-weight: 600; }}
+    QPushButton#catalogSecondary {{ padding: 4px 8px; background: transparent; }}
     QPushButton#primary {{
         background: {c.accent}; color: {c.accent_text}; border: none; font-size: 17px;
         font-weight: 600; padding: 12px 36px;

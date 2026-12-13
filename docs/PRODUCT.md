@@ -20,7 +20,7 @@ A ready-made, leveled Dutch curriculum with spaced repetition that runs entirely
 
 ### Solution
 
-A local-first desktop app that presents one focus unit per day from a fixed curriculum, introduces new cards in small batches, tests each card in both directions, checks typed answers, and reschedules reviews with FSRS based on how well the learner actually recalls each card.
+A local-first desktop app that lets learners choose a unit from a fixed curriculum, introduces new cards in small batches, tests each card in both directions, checks typed answers, and reschedules reviews with FSRS based on how well the learner actually recalls each card.
 
 ### Success Criteria
 
@@ -38,18 +38,20 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 
 ### Daily practice session
 
-- **Home** shows today's focus unit, how many cards are due, the new cards introduced today, and minutes practised against the daily goal. The learner starts the session from here.
-- A session has no fixed length and ends whenever the learner stops; every answer is saved immediately, so quitting mid-session loses nothing and the next session resumes exactly where it left off.
+- Start practice by opening a unit on Home. Cards, scheduled reviews and extra practice are scoped to that unit.
+- A session has no fixed length. Submitted answers are saved immediately. Leaving or quitting preserves the current unanswered prompt per unit, but not text typed without submitting.
 - The app decides the mix: due reviews come between new words a few at a time, so a backlog never blocks new words and new words never starve reviews.
 - When nothing is due and no new cards remain, the app offers **extra practice** on the cards due soonest. A success there doesn't change the schedule; a miss reschedules the card.
 
-### Daily focus unit
+### Home catalog
 
-- One curriculum unit is active per day, rotating in curriculum order (level, then unit). It always differs from yesterday's unit and skips units with nothing left to introduce. If the day's unit runs out of new cards, the next unit takes over automatically. The learner cannot choose the unit.
+- **Continue Learning** shows in-progress units. **Hide from this row** changes only that row; restore hidden units there at any time. Hiding doesn't change progress or reviews.
+- **Recommended Next** lists units in active levels that have reviews due, sorted by each unit's oldest due review. If a unit already has an unanswered prompt, opening it preserves that prompt.
+- **Browse by Theme** lets learners open any unit directly, even if it is not in an active level. Home also shows today's practice time against the daily goal.
 
 ### New-card batches, Learn and Recall
 
-- New cards are introduced in a fixed batch of 5. The same 5 stay active, across restarts and days, until every card in the batch is verified (answered correctly in both directions); then the next 5 start automatically. A card answered wrong again holds the batch back until it is answered right.
+- Each unit introduces new cards in batches of up to 5. The batch stays active across restarts and days until its cards are verified (answered correctly in both directions); then the next batch starts automatically. A card answered wrong again holds the batch back until it is answered right.
 - **Learn:** a new card shows the English, the Dutch, any word forms, and an example sentence.
 - **Recall:** immediately after learning, the card is tested twice, unscheduled: first the Dutch word itself, then a translation of the example sentence from English into Dutch. Neither affects the schedule. A missed word recall is retried once; a missed sentence recall is not. The scheduled, real test of the card happens a minute or two later, interleaved with the following new words.
 
@@ -74,14 +76,14 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 
 ### Settings
 
-- **Active levels:** which CEFR levels to learn from. Defaults to every level that has a dataset.
+- **Active levels:** which CEFR levels to recommend on Home. Defaults to every level that has a dataset. It doesn't restrict direct selection.
 - **Daily time goal:** target practice minutes per day, 30 by default, always on, adjustable in 5-minute steps from 5 to 600.
 - **Theme:** light, dark, or follow the system.
 
 ### Data ownership, export and import
 
 - All progress is stored locally in a per-user database file and saved after every review; no account and no network access is required.
-- The learner can export progress, history and settings to a JSON file, and import a JSON file to restore it, replacing current progress. This is the supported way to back up or move progress to another computer.
+- The learner can export progress, history, settings, and unit navigation to a JSON file, and import a JSON file to restore them, replacing current progress. This is the supported way to back up or move progress to another computer.
 
 ### Time tracking
 
@@ -98,7 +100,7 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 
 - Works fully offline; no account or network access required after installation.
 - Launch takes under 2 seconds.
-- The review screen works without a mouse and supports light and dark themes.
+- Home and the review screen work without a mouse and support light and dark themes.
 - Runs on macOS, Windows and Linux.
 - No learner data leaves the local machine except through explicit export.
 

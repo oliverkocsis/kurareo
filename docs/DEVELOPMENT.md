@@ -13,7 +13,7 @@ For what the app does, see [PRODUCT.md](PRODUCT.md). For installation and quick 
 
 - Local-first and single-user. All data lives in one SQLite database file and can be exported and imported as JSON.
 - The curriculum is read-only to the learner; only dataset files change cards.
-- Every answer is saved immediately, so quitting mid-session loses nothing and the next session resumes from the saved state.
+- Every submitted answer is saved immediately. A checkpoint per unit identifies the next unanswered prompt.
 - Scheduling is isolated in `scheduler.py` as pure functions, independent of the UI and storage. See [Scheduling](#scheduling) under Components.
 - The learner never grades themselves; the rating comes from the answer check (see [Scheduling](#scheduling)).
 - Launch should take under 2 seconds. The review screen must work without a mouse and support light and dark themes.
@@ -29,19 +29,24 @@ app/
     loader.py        dataset import, stable card ids, change detection by file hash
     scheduler.py     FSRS (pure functions)
     checker.py       answer and sentence checking, diff
-    focus.py         daily focus unit rotation
+    catalog.py       themed shelves, in-progress units and due recommendations
+    focus.py         legacy daily rotation for unscoped session callers
     session.py       practice queue: fixed 5-word batch, Learn and Recall, review mix, extra practice
     store.py         data access
     settings.py      learner settings
     transfer.py      JSON export and import
     ui/              PySide6 screens: home, review, curriculum, settings
-  tests/             pytest suite for the non-UI logic
+  tests/             pytest suite for core logic and Qt user flows
 curriculum/          read-only datasets and level guides (see curriculum/README.md)
 ```
 
 ### Curriculum import
 
 The first start creates the database and imports every `curriculum/*/*/dataset.yaml` from the repository root. Later starts re-import a dataset only when its file hash has changed. New cards are added and text is updated by card id without touching review state or history. The loader derives a stable card id from level, unit title, `dutch` and `english`, so changing any of those creates a new card. Datasets for levels other than B1 don't exist yet and are added in the same format.
+
+### Home catalog
+
+`catalog.py` combines unit progress, first due time, and local navigation state. Active-level settings filter the Recommended Next shelf, not explicit unit selection. Home wraps the cards into a scrollable grid and opens unit-scoped practice from any shelf. Hiding changes a navigation flag only.
 
 ### Scheduling
 
@@ -63,11 +68,11 @@ The first start creates the database and imports every `curriculum/*/*/dataset.y
 
 Intervals of 3 days or more get a deterministic spread of up to ±5%, derived from the card state so the same answer always gives the same interval. Intervals are capped at 2 years. `interval_days` is stored as the scheduled interval and drives "learned" (at least 21 days in both directions) and the learning-queue queries.
 
-**Learn, then Recall.** `session.mark_introduced` queues two unscheduled items that `next_item` serves before anything else: `ItemKind.RECALL` (English → Dutch, the word) and `ItemKind.EXAMPLE` (translate `example_en` into Dutch, checked against `example_nl` by `checker.check_sentence`). `Item.scheduled` is false for both: `PracticeSession.answer` doesn't touch `review_state` or `review_log`, and a wrong word recall is re-queued once (`retried`), a wrong sentence is not (other translations can be right). The scheduled tests are the learning steps from `introduce_card` (due after 1 and 2 minutes). They come up between the following new words through the normal mix, and the first success on them graduates the card. The queue itself is in memory, but `batch_cards.recalled` records when a word's recalls are finished, so `PracticeSession._resume` rebuilds the unfinished ones after a restart.
+**Learn, then Recall.** `session.mark_introduced` queues two unscheduled items that `next_item` serves before anything else: `ItemKind.RECALL` (English → Dutch, the word) and `ItemKind.EXAMPLE` (translate `example_en` into Dutch, checked against `example_nl` by `checker.check_sentence`). `Item.scheduled` is false for both: `PracticeSession.answer` doesn't touch `review_state` or `review_log`, and a wrong word recall is re-queued once (`retried`), a wrong sentence is not (other translations can be right). The scheduled tests are the learning steps from `introduce_card` (due after 1 and 2 minutes). They come up between the following new words through the normal mix, and the first success on them graduates the card. The queue is rebuilt from the stored batch and per-unit prompt checkpoint. Progress through the word retry and sentence recall is saved without changing the schedule.
 
 **Sentence check.** `check_sentence` normalises both sides (case, punctuation, quote and dash styles, apostrophes removed, hyphens as spaces, spacing), treats accents as optional, and calls the answer almost correct when the edit distance is at most one per ten characters. It does no article or `/` handling. Word order and missing words are wrong. Only `example_nl` is accepted, so a valid alternative translation counts as wrong, which is harmless because the step is practice only. Cards need both `example_nl` and `example_en` for the sentence step, and otherwise skip it.
 
-**Batches and resuming.** The batch is fixed: `BATCH_SIZE = 5` in `session.py`. `PracticeSession._ensure_batch` keeps the stored batch while any member is unverified (a card is verified when both directions have `interval_days >= 1`, which a lapse undoes). Only then does it clear the table and fill it again, taking cards from the daily focus unit and letting the next unit take over when one runs dry. Cards reserved in `batch_cards` are excluded from `Store.next_new_card` and `unintroduced_counts`. The batch survives restarts and day changes, and batch members from inactive levels or retired cards are ignored. `next_item` serves a waiting batch card as a new word only when nothing is due or `MAX_REVIEWS_BETWEEN_NEW` (4) reviews have just been served, so due reviews, including the learning steps of earlier batch words, come between new words.
+**Batches and resuming.** Unit-scoped practice keeps up to `BATCH_SIZE` (5) cards for the selected unit until their recalls are complete and both directions are verified (`interval_days >= 1`). A unit never draws new cards from a different unit. Cards reserved in `batch_cards` are excluded from new-card selection. The oldest legacy daily batch can contain cards from multiple units; each unit finishes its own portion first. A waiting new card is served when nothing is due or `MAX_REVIEWS_BETWEEN_NEW` (4) reviews have just been served. Active unit checkpoints survive restarts and are updated with introduction, recall completion and answer writes. A successful answer is saved when submitted, not when the learner dismisses feedback.
 
 **Fixed, not configurable.** Batch size, reviews between new words, typing strictness (`STRICTNESS = "normal"`) and target retention are constants. `Settings` holds only active levels, daily goal and theme. The goal is an int in `GOAL_STEP` (5) minute steps from 5 to `GOAL_MAX` (600). A stored `null` or other value is coerced on load. Old keys in a database or export are ignored.
 
@@ -85,7 +90,8 @@ The schema is in `app/src/db.py`. The main tables:
 | `review_log` | One row per answer: `card_id`, `timestamp`, `direction`, `result` (rating derived from the answer), `answer` (check outcome), `response_ms` |
 | `daily_session` | One row per day: `focus_unit_id`, `seconds_active`, `cards_reviewed`, `new_cards_added` (statistics only; nothing limits new cards per day) |
 | `datasets` | File hash per imported dataset, used for change detection |
-| `batch_cards` | The current batch of 5 new cards: `card_id`, `position`, `recalled` (the recalls right after learning are done) |
+| `batch_cards` | New-card batches by the card's unit: `card_id`, `position`, `recalled` (whether the recalls after learning are done) |
+| `unit_navigation` | Last opened time, Continue Learning visibility, and any unanswered card, prompt kind, direction and recall retry |
 | `settings`, `meta` | Learner settings (JSON values: active levels, daily goal, theme) and internal values |
 
 Cards and units that disappear from a dataset are marked `retired`, not deleted, so progress and history survive.
@@ -112,7 +118,7 @@ Datasets have no ids. Unit order and card order in the file become `position`.
 
 ### Export format
 
-Export/import is versioned JSON (see `transfer.py`). Version 2 stores the FSRS fields (`stability`, `difficulty`); version 1 files are converted on import. Settings keys that no longer exist are ignored on import.
+Export/import is versioned JSON (see `transfer.py`). Version 3 includes batches and unit navigation. Version 1 (SM-2) and version 2 (FSRS) are still accepted; they restore without a prompt or batch checkpoint. Settings keys that no longer exist are ignored on import.
 
 ## Integrations
 
@@ -131,11 +137,13 @@ None. The app has no external services, APIs, or network dependencies at runtime
 .venv/bin/pytest
 ```
 
-The suite in `app/tests/` covers the non-UI logic:
+The suite in `app/tests/` covers core logic and the Qt entry points:
 
 - `tests/test_scheduler.py`: the FSRS maths, learning steps, lapses, leeches, retention, determinism, the rating mapping and the migration.
 - `tests/test_session.py`: the batch, resuming, the Learn and Recall flow, the review cap and time tracking.
 - `tests/test_checker.py`: answer and sentence checking.
+- `tests/test_catalog.py` and `tests/test_catalog_ui.py`: shelves, review ordering, isolation, resume and keyboard walkthroughs (Qt offscreen).
+- `tests/test_transfer.py`: backup and restore, including earlier formats.
 
 ## Security
 
