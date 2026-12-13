@@ -59,5 +59,6 @@ Build a catalog with the existing curriculum and unit-scoped practice. Add perso
 
 ## Release
 
-- Date:
-- Version or release reference:
+- Date: 2026-12-13
+- Version or release reference: [v0.4.0](https://github.com/oliverkocsis/kurareo/tree/v0.4.0)
+- Verified on GitHub at commit `c85023b06516c1d5871ec6517f27e9bb34017e7e`.
