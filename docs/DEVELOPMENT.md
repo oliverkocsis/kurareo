@@ -6,18 +6,18 @@ For what the app does, see [PRODUCT.md](PRODUCT.md). For installation and quick 
 
 - Python 3.10+ desktop app.
 - PySide6 (Qt) for the UI.
-- SQLite through the standard `sqlite3` module for storage. No ORM, no network dependency.
+- SQLite through the standard `sqlite3` module for storage. No ORM or external runtime service is required for practice.
 - PyInstaller (or `pyside6-deploy`) for packaging.
 
 ## Architecture
 
 - Local-first and single-user. All data lives in one SQLite database file and can be exported and imported as JSON.
-- The curriculum is read-only to the learner; only dataset files change cards.
+- The built-in curriculum is read-only to the learner. Generated units are imported into a separate ID namespace and use the same practice and scheduling tables.
 - Every submitted answer is saved immediately. A checkpoint per unit identifies the next unanswered prompt.
 - Scheduling is isolated in `scheduler.py` as pure functions, independent of the UI and storage. See [Scheduling](#scheduling) under Components.
 - The learner never grades themselves; the rating comes from the answer check (see [Scheduling](#scheduling)).
 - Launch should take under 2 seconds. The review screen must work without a mouse and support light and dark themes.
-- Out of scope: sync across devices, multi-user support, gamification, reminders, grammar lessons, AI-generated cards.
+- Out of scope: sync across devices, multi-user support, gamification, reminders, grammar lessons, cloud lesson generation.
 
 ## Components
 
@@ -35,7 +35,10 @@ app/
     store.py         data access
     settings.py      learner settings
     transfer.py      JSON export and import
-    ui/              PySide6 screens: home, review, curriculum, settings
+    generated_units.py   versioned lesson validation and atomic SQLite import
+    unit_generation.py   staged drafting, separate review and targeted repair
+    ollama.py            bounded loopback-only local model client
+    ui/              PySide6 screens and dialogs
   tests/             pytest suite for core logic and Qt user flows
 curriculum/          read-only datasets and level guides (see curriculum/README.md)
 ```
@@ -47,6 +50,12 @@ The first start creates the database and imports every `curriculum/*/*/dataset.y
 ### Home catalog
 
 `catalog.py` combines unit progress, first due time, and local navigation state. Active-level settings filter the Recommended Next shelf, not explicit unit selection. Home wraps the cards into a scrollable grid and opens unit-scoped practice from any shelf. Hiding changes a navigation flag only.
+
+### Generated unit import
+
+A version 1 lesson includes a title, CEFR level, communicative objective, 4–6 bilingual cards with paired examples, and one independent task with card references, success criteria, and a Dutch sample response. The generator assigns stable lesson-local IDs and uses the same answer-checking and scheduling path as built-in vocabulary. The independent task does not write reviews or alter scheduling. The learner submission is not part of the stored format.
+
+Validation precedes writes. A content hash of the canonical unit determines its ID, so reimporting identical content leaves its cards and progress untouched. One SQLite savepoint inserts the unit, its definition and cards, and both initial review directions. Dataset refresh does not retire generated units.
 
 ### Scheduling
 
@@ -85,6 +94,7 @@ The schema is in `app/src/db.py`. The main tables:
 | Table | Holds |
 |---|---|
 | `units` | `id`, language, level, `title`, `position`, `retired` |
+| `generated_units` | Versioned canonical lesson JSON by generated unit ID, including its task |
 | `cards` | `id`, `unit_id`, `position`, `english`, `dutch`, `type`, `example_nl`, `example_en`, `forms`, `retired` |
 | `review_state` | One row per card and direction: `stability`, `difficulty`, `interval_days`, `due_at` (null until introduced), `reps`, `lapses`, `last_reviewed_at` (`ease` is an unused SM-2 leftover) |
 | `review_log` | One row per answer: `card_id`, `timestamp`, `direction`, `result` (rating derived from the answer), `answer` (check outcome), `response_ms` |
@@ -118,11 +128,11 @@ Datasets have no ids. Unit order and card order in the file become `position`.
 
 ### Export format
 
-Export/import is versioned JSON (see `transfer.py`). Version 3 includes batches and unit navigation. Version 1 (SM-2) and version 2 (FSRS) are still accepted; they restore without a prompt or batch checkpoint. Settings keys that no longer exist are ignored on import.
+Export/import is versioned JSON (see `transfer.py`). Version 4 includes generated lesson definitions so they can be restored before their review state and history. Version 3 includes batches and unit navigation. Version 1 (SM-2) and version 2 (FSRS) are still accepted; they restore without a prompt or batch checkpoint. Settings keys that no longer exist are ignored on import.
 
 ## Integrations
 
-None. The app has no external services, APIs, or network dependencies at runtime.
+Experimental generation talks directly to Ollama on `127.0.0.1:11434`. It checks for a locally installed Qwen 3.5 4B GGUF model, requests CPU-only inference, and does not follow redirects, select remote models, or use tools. Generation and review run in bounded steps off the UI thread; only the UI thread can commit a validated unit. Hosted comparison models are benchmark-only and are not app dependencies.
 
 ## Development Standards
 
@@ -144,10 +154,11 @@ The suite in `app/tests/` covers core logic and the Qt entry points:
 - `tests/test_checker.py`: answer and sentence checking.
 - `tests/test_catalog.py` and `tests/test_catalog_ui.py`: shelves, review ordering, isolation, resume and keyboard walkthroughs (Qt offscreen).
 - `tests/test_transfer.py`: backup and restore, including earlier formats.
+- `tests/test_generated_units.py` and `tests/test_unit_generation.py`: generation validation and retries, local transport limits, atomic import, and generated-unit practice. `scripts/evaluate_units.py` runs synthetic Ollama benchmarks; `scripts/verify_generated_ui.py` replays a validated unit on a disposable snapshot.
 
 ## Security
 
-- No network access is required or performed at runtime; there is no attack surface from remote services.
+- Practice and backups do not require a network connection. Generation uses only the local Ollama endpoint and sends no learner data beyond the submitted material, chosen level, and necessary lesson artifacts.
 - Learner data (progress, history, settings) stays in the local per-user data directory unless explicitly exported by the learner.
 - Never store credentials or secrets in this repository.
 

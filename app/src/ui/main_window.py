@@ -15,6 +15,7 @@ from .. import APP_NAME
 from ..settings import Settings
 from ..store import Store
 from ..transfer import TransferError, export_to_file, import_from_file
+from .create_unit import CreateUnitDialog
 from .curriculum import CurriculumScreen
 from .home import HomeScreen
 from .review import ReviewScreen
@@ -23,15 +24,16 @@ from .theme import apply_theme
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, store: Store, db_path: Path):
+    def __init__(self, store: Store, db_path: Path, *, generator=None):
         super().__init__()
         self.store = store
         self.db_path = db_path
+        self.generator = generator
         self.setWindowTitle(APP_NAME)
         self.resize(980, 720)
         self.setMinimumSize(720, 560)
 
-        self.home = HomeScreen(store)
+        self.home = HomeScreen(store, can_create=generator is not None)
         self.review = ReviewScreen(store)
         self.curriculum = CurriculumScreen(store)
         self.settings = SettingsScreen(store)
@@ -74,6 +76,7 @@ class MainWindow(QMainWindow):
 
         self._build_menu()
         self.home.practice_requested.connect(self.start_practice)
+        self.home.create_requested.connect(self.create_unit)
         self.review.finished.connect(lambda: self.show_screen(self.home))
         self.settings.changed.connect(self._settings_changed)
         self.settings.export_requested.connect(self.export_data)
@@ -118,6 +121,13 @@ class MainWindow(QMainWindow):
         if unit is not None:
             self.show_screen(self.review)
             self.review.start(unit)
+
+    def create_unit(self) -> None:
+        dialog = CreateUnitDialog(self.store.conn, self.generator, self)
+        if dialog.exec() == CreateUnitDialog.Accepted:
+            self.home.last_unit = dialog.unit_id
+            self.show_screen(self.home)
+        dialog.deleteLater()
 
     def _settings_changed(self, settings: Settings) -> None:
         apply_theme(QApplication.instance(), settings.theme)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 DIRECTIONS = ("en_nl", "nl_en")
 
@@ -36,6 +36,11 @@ CREATE TABLE IF NOT EXISTS units (
     title    TEXT NOT NULL,
     position INTEGER NOT NULL,
     retired  INTEGER NOT NULL DEFAULT 0  -- no longer in the dataset
+);
+
+CREATE TABLE IF NOT EXISTS generated_units (
+    unit_id TEXT PRIMARY KEY NOT NULL REFERENCES units(id),
+    payload TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS cards (

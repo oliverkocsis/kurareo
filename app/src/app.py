@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from PySide6.QtWidgets import QApplication, QMessageBox
 
+    from .ollama import generate_unit
     from .ui.main_window import MainWindow
     from .ui.theme import apply_theme
 
@@ -50,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     store, warnings = open_store(db_path, curriculum_dir)
     apply_theme(app, store.settings.theme)
 
-    window = MainWindow(store, db_path)
+    window = MainWindow(store, db_path, generator=generate_unit)
     window.show()
     if warnings:
         QMessageBox.warning(window, "Curriculum", "\n\n".join(warnings))

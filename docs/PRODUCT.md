@@ -20,7 +20,7 @@ A ready-made, leveled Dutch curriculum with spaced repetition that runs entirely
 
 ### Solution
 
-A local-first desktop app that lets learners choose a unit from a fixed curriculum, introduces new cards in small batches, tests each card in both directions, checks typed answers, and reschedules reviews with FSRS based on how well the learner actually recalls each card.
+A local-first desktop app that offers a built-in curriculum and optional units created with a local model. It introduces new cards in small batches, tests each card in both directions, checks typed answers, and reschedules reviews with FSRS based on how well the learner actually recalls each card.
 
 ### Success Criteria
 
@@ -28,9 +28,9 @@ The learner can practise daily with no setup beyond installing the app, never lo
 
 ### Scope
 
-In scope: daily practice sessions, a fixed leveled curriculum, spaced repetition scheduling, typed-answer checking, local data storage with export/import, and desktop packaging for macOS, Windows and Linux.
+In scope: daily practice sessions, a leveled built-in curriculum, experimental local unit generation, spaced repetition scheduling, typed-answer checking, local data storage with export/import, and desktop packaging for macOS, Windows and Linux.
 
-Out of scope: accounts, sync across devices, multi-user support, gamification (streaks, badges, points), reminders, grammar lessons, and AI-generated cards.
+Out of scope: accounts, sync across devices, multi-user support, gamification (streaks, badges, points), reminders, grammar lessons, and cloud lesson generation.
 
 Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) have curriculum guides in [curriculum/README.md](../curriculum/README.md) and get datasets later.
 
@@ -48,6 +48,13 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 - **Continue Learning** shows in-progress units. **Hide from this row** changes only that row; restore hidden units there at any time. Hiding doesn't change progress or reviews.
 - **Recommended Next** lists units in active levels that have reviews due, sorted by each unit's oldest due review. If a unit already has an unanswered prompt, opening it preserves that prompt.
 - **Browse by Theme** lets learners open any unit directly, even if it is not in an active level. Home also shows today's practice time against the daily goal.
+
+### Create a Unit (experimental)
+
+- From Home, choose **Create a Unit**, enter a topic or paste a short excerpt, and select A1–C2 (default B1). The app sends the submission, selected level, and the necessary lesson drafts to Ollama on the same computer. It sends no account details, settings, progress, history, or database, and does not keep the original excerpt in the saved unit.
+- Generation requires a running Ollama service and the local CPU-compatible model. Install it separately with `ollama pull qwen3.5:4b-q4_K_M`. Built-in practice and any saved units work offline without Ollama; there is no cloud fallback.
+- A saved unit appears in the catalog with a learning objective, vocabulary and bilingual examples for normal Learn, Recall and FSRS, and one independent speaking or writing task. That task reveals success criteria and one possible response; it is not graded or scheduled.
+- Generation can take several minutes on CPU. Cancelling or failing the checks saves nothing; importing an identical unit does not duplicate it or reset progress. **Known limitation:** the bundled workflow has not demonstrated reliable Dutch lesson generation with this local model. None of the 16 benchmark runs with the production candidate produced an importable lesson. This feature is not a substitute for the built-in curriculum.
 
 ### New-card batches, Learn and Recall
 
@@ -71,7 +78,7 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 
 ### Curriculum
 
-- The curriculum is read-only to the learner: cards, units and levels come only from dataset files, never from in-app editing. See [curriculum/README.md](../curriculum/README.md) for the CEFR level structure.
+- The built-in curriculum is read-only; generated units are added separately. See [curriculum/README.md](../curriculum/README.md) for the CEFR level structure.
 - The Curriculum screen shows introduced and learned cards per unit.
 
 ### Settings
@@ -83,7 +90,7 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 ### Data ownership, export and import
 
 - All progress is stored locally in a per-user database file and saved after every review; no account and no network access is required.
-- The learner can export progress, history, settings, and unit navigation to a JSON file, and import a JSON file to restore them, replacing current progress. This is the supported way to back up or move progress to another computer.
+- The learner can export generated units, progress, history, settings, and unit navigation to a JSON file, and import a JSON file to restore them, replacing current progress. This is the supported way to back up or move progress to another computer.
 
 ### Time tracking
 
@@ -98,7 +105,7 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 
 ## Non-functional Requirements
 
-- Works fully offline; no account or network access required after installation.
+- Practice and backup work offline without an account. Experimental generation uses only the local Ollama service after its model is installed.
 - Launch takes under 2 seconds.
 - Home and the review screen work without a mouse and support light and dark themes.
 - Runs on macOS, Windows and Linux.

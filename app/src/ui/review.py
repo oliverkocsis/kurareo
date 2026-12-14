@@ -21,9 +21,11 @@ from PySide6.QtWidgets import (
 )
 
 from ..checker import CheckResult, Status
+from ..generated_units import load_unit
 from ..session import Item, ItemKind, Pause, PracticeSession
 from ..store import Store, Unit
 from . import theme
+from .create_unit import ProductionDialog
 from .widgets import card_frame, esc, format_minutes, label
 
 IDLE_AFTER_SECONDS = 30
@@ -79,6 +81,7 @@ class ReviewScreen(QWidget):
         self._response_ms: Optional[int] = None
         self._pending_seconds = 0
         self._since_flush = 0
+        self.generated_unit = None
         self._watcher = _ActivityWatcher(self)
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
@@ -99,10 +102,17 @@ class ReviewScreen(QWidget):
         self.back.clicked.connect(self.end_session)
         top.addWidget(self.back)
         top.addStretch(1)
+        self.production = QPushButton("Independent practice")
+        self.production.clicked.connect(self._open_production)
+        self.production.hide()
+        top.addWidget(self.production)
         self.timer_label = label("0:00", "h2")
         self.timer_label.setToolTip("Active practice time today. Pauses after 30 seconds without input.")
         top.addWidget(self.timer_label)
         root.addLayout(top)
+        self.objective = label("", "muted", wrap=True)
+        self.objective.hide()
+        root.addWidget(self.objective)
 
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
@@ -206,6 +216,10 @@ class ReviewScreen(QWidget):
 
     # --------------------------------------------------------------- lifecycle
     def start(self, unit: Unit) -> None:
+        self.generated_unit = load_unit(self.store.conn, unit.id)
+        self.production.setVisible(self.generated_unit is not None)
+        self.objective.setVisible(self.generated_unit is not None)
+        self.objective.setText(self.generated_unit["objective"] if self.generated_unit else "")
         self.session = PracticeSession(self.store, unit=unit)
         self._pending_seconds = 0
         self._since_flush = 0
@@ -213,6 +227,11 @@ class ReviewScreen(QWidget):
         QApplication.instance().installEventFilter(self._watcher)
         self._timer.start()
         self._next()
+
+    def _open_production(self) -> None:
+        dialog = ProductionDialog(self.generated_unit, self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def stop(self) -> None:
         """Save the active time and stop the timer (session state is already saved)."""
@@ -362,9 +381,15 @@ class ReviewScreen(QWidget):
         color = {Status.CORRECT: c.correct, Status.ALMOST: c.almost, Status.WRONG: c.wrong}[result.status]
         note = f' <span style="font-weight:400; color:{c.muted}">{esc(result.note)}</span>' if result.note else ""
         self.status_label.setText(f'<span style="color:{color}">{result.status.label}</span>{note}')
+        model_comparison = self.generated_unit is not None and item.kind == ItemKind.EXAMPLE
+        if model_comparison and result.status != Status.CORRECT:
+            self.status_label.setText("Compare with the model sentence. Other translations can be valid.")
         if result.diff and result.typed:
             self.diff_label.setText(diff_html(result))
-            self.diff_label.setToolTip("Green: missing from your answer · Red: not in the answer")
+            self.diff_label.setToolTip(
+                "Green: only in the model · Red: only in your response" if model_comparison
+                else "Green: missing from your answer · Red: not in the answer"
+            )
             self.diff_label.show()
         else:
             self.diff_label.hide()

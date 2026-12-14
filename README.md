@@ -4,7 +4,7 @@
 
 A local-first desktop app for practising English→Dutch vocabulary and phrases every day with spaced repetition. No account and no network needed. Your progress stays on your computer.
 
-Status: early development (0.4.0). Runs on macOS, Windows and Linux. Only the B1 dataset exists so far; other levels have guides in the [curriculum](curriculum/README.md) and get datasets later.
+Status: early development (1.0.0). Runs on macOS, Windows and Linux. B1 is the only built-in dataset. [Create a Unit](docs/PRODUCT.md#create-a-unit-experimental) is experimental and uses a separately installed local Ollama model.
 
 ## Installation and Setup
 

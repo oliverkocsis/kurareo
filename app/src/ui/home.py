@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QGridLayout, QHBoxLayout, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
@@ -44,12 +44,34 @@ class Shelf(QWidget):
         self.columns = columns
 
 
+class UnitButton(QPushButton):
+    """Include the wrapped card content in the button's layout hints."""
+
+    def __init__(self):
+        super().__init__()
+        policy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def heightForWidth(self, width):  # noqa: N802 (Qt API)
+        layout = self.layout()
+        return layout.totalHeightForWidth(max(1, width - 4)) + 4 if layout else 0
+
+    def minimumSizeHint(self):  # noqa: N802 (Qt API)
+        return QSize(0, self.heightForWidth(205))
+
+    def sizeHint(self):  # noqa: N802 (Qt API)
+        return QSize(205, self.heightForWidth(205))
+
+
 class HomeScreen(QWidget):
     practice_requested = Signal(str)
+    create_requested = Signal()
 
-    def __init__(self, store: Store, parent=None):
+    def __init__(self, store: Store, parent=None, *, can_create=False):
         super().__init__(parent)
         self.store = store
+        self.can_create = can_create
         self.shelves: list[Shelf] = []
         self.buttons: list[QPushButton] = []
         self.last_unit = ""
@@ -76,9 +98,8 @@ class HomeScreen(QWidget):
         box = QVBoxLayout(frame)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(3)
-        button = QPushButton()
+        button = UnitButton()
         button.setObjectName("unitCard")
-        button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         button.setProperty("unitId", unit.id)
         button.setAccessibleName(f"{action} {unit.title}")
         button.clicked.connect(lambda: self._open(unit.id))
@@ -144,6 +165,11 @@ class HomeScreen(QWidget):
         heading.addStretch()
         goal = self.store.settings.daily_goal_minutes
         heading.addWidget(label(f"Today · {today.seconds_active // 60}/{goal} min", "muted"))
+        if self.can_create:
+            create = QPushButton("Create a Unit")
+            create.setObjectName("createUnit")
+            create.clicked.connect(self.create_requested)
+            heading.addWidget(create)
         layout.addLayout(heading)
         goal_bar = QProgressBar()
         goal_bar.setTextVisible(False)

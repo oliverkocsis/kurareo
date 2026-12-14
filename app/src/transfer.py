@@ -15,11 +15,12 @@ from pathlib import Path
 
 from . import __version__
 from .db import DIRECTIONS
+from .generated_units import import_unit
 from .session import ItemKind
 from .settings import Settings, load_settings, save_settings
 
 FORMAT = "daily-dutch-export"
-FORMAT_VERSION = 3  # 2: FSRS state; 3: batches and per-unit navigation
+FORMAT_VERSION = 4  # 2: FSRS; 3: batches and per-unit navigation; 4: generated units
 
 
 class TransferError(ValueError):
@@ -54,6 +55,10 @@ def export_data(conn: sqlite3.Connection) -> dict:
         "app_version": __version__,
         "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "settings": asdict(load_settings(conn)),
+        "generated_units": [
+            json.loads(row["payload"])
+            for row in conn.execute("SELECT payload FROM generated_units ORDER BY unit_id")
+        ],
         "review_state": rows(
             "SELECT rs.card_id, c.english, c.dutch, rs.direction, rs.stability, rs.difficulty, rs.interval_days, rs.due_at, "
             "rs.reps, rs.lapses, rs.last_reviewed_at FROM review_state rs JOIN cards c ON c.id = rs.card_id "
@@ -85,11 +90,16 @@ def import_data(conn: sqlite3.Connection, data: dict) -> ImportReport:
     if int(data.get("version", 0)) > FORMAT_VERSION:
         raise TransferError("This export was made by a newer version of the app.")
     report = ImportReport()
-    cards = dict(conn.execute("SELECT id, unit_id FROM cards"))
-    units = {r[0] for r in conn.execute("SELECT id FROM units")}
     try:
         with conn:
             conn.execute("DELETE FROM review_log")
+            generated = data.get("generated_units", [])
+            if not isinstance(generated, list):
+                raise ValueError("Invalid generated units list.")
+            for unit in generated:
+                import_unit(conn, unit)
+            cards = dict(conn.execute("SELECT id, unit_id FROM cards"))
+            units = {r[0] for r in conn.execute("SELECT id FROM units")}
             conn.execute("DELETE FROM daily_session")
             conn.execute("DELETE FROM batch_cards")
             conn.execute("DELETE FROM unit_navigation")

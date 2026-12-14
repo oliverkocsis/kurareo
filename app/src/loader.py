@@ -156,7 +156,8 @@ def _import_dataset(conn: sqlite3.Connection, data: dict, report: LoadReport) ->
     existing_cards = {
         row["id"]
         for row in conn.execute(
-            "SELECT c.id FROM cards c JOIN units u ON u.id = c.unit_id WHERE u.language=? AND u.level=?",
+            "SELECT c.id FROM cards c JOIN units u ON u.id = c.unit_id WHERE u.language=? AND u.level=? "
+            "AND NOT EXISTS (SELECT 1 FROM generated_units g WHERE g.unit_id=u.id)",
             (language, level),
         )
     }
@@ -204,6 +205,7 @@ def _import_dataset(conn: sqlite3.Connection, data: dict, report: LoadReport) ->
         report.cards_retired += len(gone)
     placeholders = ",".join("?" * len(seen_units)) or "''"
     conn.execute(
-        f"UPDATE units SET retired=1 WHERE language=? AND level=? AND id NOT IN ({placeholders})",
+        f"UPDATE units SET retired=1 WHERE language=? AND level=? AND id NOT IN ({placeholders}) "
+        "AND NOT EXISTS (SELECT 1 FROM generated_units g WHERE g.unit_id=units.id)",
         (language, level, *seen_units),
     )
