@@ -31,8 +31,9 @@ Before development, agree on how to determine the intended level, how the import
 
 ## Release
 
-- Date:
-- Version or release reference:
+- Date: 2026-12-14
+- Version or release reference: [v1.0.0](https://github.com/oliverkocsis/kurareo/tree/v1.0.0)
+- Verified on GitHub at commit `67d0edfc373ed0be27fbd6d7061dbfe322369e2b`. The tagged source and tested macOS package report 1.0.0.
 
 ## Development Updates
 
