@@ -156,6 +156,8 @@ The suite in `app/tests/` covers core logic and the Qt entry points:
 - `tests/test_transfer.py`: backup and restore, including earlier formats.
 - `tests/test_generated_units.py` and `tests/test_unit_generation.py`: generation validation and retries, local transport limits, atomic import, and generated-unit practice. `scripts/evaluate_units.py` runs synthetic Ollama benchmarks; `scripts/verify_generated_ui.py` replays a validated unit on a disposable snapshot.
 
+See the [AI unit generation benchmark summary](ai-unit-generation-benchmarks.md) for the model comparison and evaluation criteria.
+
 ## Security
 
 - Practice and backups do not require a network connection. Generation uses only the local Ollama endpoint and sends no learner data beyond the submitted material, chosen level, and necessary lesson artifacts.
