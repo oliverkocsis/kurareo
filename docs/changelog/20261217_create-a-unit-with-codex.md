@@ -45,5 +45,6 @@ Connect Create a Unit to the installed Codex CLI. Use the existing lesson format
 - Release candidate: all 107 tests passed again. PyInstaller built the arm64 macOS app and strict code-signature verification passed. Source, bundled executable, bundle metadata, project metadata and README agree on 1.1.0. The first smoke assertion expected the display name rather than the CLI command name; after correcting the check, the packaged app launched offscreen and loaded all 13 built-in units and 688 cards into a fresh disposable database. Windows and Linux packages were not built or tested for this release.
 
 ## Release
-- Date:
-- Version or release reference:
+- Date: 2026-12-17
+- Version or release reference: [v1.1.0](https://github.com/oliverkocsis/kurareo/tree/v1.1.0)
+- Verified on GitHub at commit `cdb9bb19b46a816c6968a6c47bae5c4cd47016e4`. The tagged source and tested macOS package report 1.1.0.
