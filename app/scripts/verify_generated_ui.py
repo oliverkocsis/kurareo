@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QApplication, QPushButton
 
 from scripts.evaluate_units import CASES
 from src.app import open_store
-from src.ollama import generate_unit
+from src.codex_cli import generate_unit
 from src.paths import default_curriculum_dir
 from src.session import ItemKind
 from src.ui.create_unit import CreateUnitDialog, ProductionDialog
@@ -63,8 +63,7 @@ def walkthrough(db_path, output, case, replay):
 
         def fill():
             form = window.findChild(CreateUnitDialog)
-            mode, submitted, level = CASES[case]
-            form.mode.setCurrentIndex(form.mode.findData(mode))
+            _, submitted, level = CASES[case]
             form.input.setPlainText(submitted)
             form.level.setCurrentText(level)
             if capture_form:
@@ -182,8 +181,10 @@ def main():
     parser.add_argument("--db", type=Path, required=True, help="Existing database to open read-only and copy.")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--case", default="dev-appointment", choices=CASES)
-    parser.add_argument("--replay", type=Path, help="Validated lesson JSON from a prior trial, instead of live Ollama.")
+    parser.add_argument("--replay", type=Path, help="Validated lesson JSON from a prior trial, instead of live Codex.")
     args = parser.parse_args()
+    if args.replay is None and CASES[args.case][0] != "topic":
+        parser.error("Live generation accepts topic cases only; use --replay to open an excerpt-based unit.")
     args.output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="daily-dutch-snapshot-") as work:
         snapshot = Path(work) / "snapshot.sqlite3"

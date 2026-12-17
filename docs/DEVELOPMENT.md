@@ -17,7 +17,7 @@ For what the app does, see [PRODUCT.md](PRODUCT.md). For installation and quick 
 - Scheduling is isolated in `scheduler.py` as pure functions, independent of the UI and storage. See [Scheduling](#scheduling) under Components.
 - The learner never grades themselves; the rating comes from the answer check (see [Scheduling](#scheduling)).
 - Launch should take under 2 seconds. The review screen must work without a mouse and support light and dark themes.
-- Out of scope: sync across devices, multi-user support, gamification, reminders, grammar lessons, cloud lesson generation.
+- Out of scope: Daily Dutch accounts or billing, sync across devices, multi-user support, gamification, reminders, grammar lessons.
 
 ## Components
 
@@ -36,8 +36,9 @@ app/
     settings.py      learner settings
     transfer.py      JSON export and import
     generated_units.py   versioned lesson validation and atomic SQLite import
-    unit_generation.py   staged drafting, separate review and targeted repair
-    ollama.py            bounded loopback-only local model client
+    unit_generation.py   structured drafting, separate review and targeted repair
+    codex_cli.py         subscription-only CLI transport for topic generation
+    ollama.py            bounded loopback-only transport for historical benchmarks
     ui/              PySide6 screens and dialogs
   tests/             pytest suite for core logic and Qt user flows
 curriculum/          read-only datasets and level guides (see curriculum/README.md)
@@ -132,7 +133,9 @@ Export/import is versioned JSON (see `transfer.py`). Version 4 includes generate
 
 ## Integrations
 
-Experimental generation talks directly to Ollama on `127.0.0.1:11434`. It checks for a locally installed Qwen 3.5 4B GGUF model, requests CPU-only inference, and does not follow redirects, select remote models, or use tools. Generation and review run in bounded steps off the UI thread; only the UI thread can commit a validated unit. Hosted comparison models are benchmark-only and are not app dependencies.
+Experimental generation finds a separately installed Codex executable on PATH (with common macOS install locations as fallbacks) and checks that it is signed in with ChatGPT. The app supplies no API credentials and does not fall back to another provider. Codex CLI 0.175.0 was verified for this release.
+
+The app invokes `codex exec` separately for a structured draft and review with `gpt-6.1-terra` at medium reasoning effort. A substantive finding can trigger one targeted repair and one recheck. Each invocation uses an empty working directory and an ephemeral, read-only session with tools disabled; prompts go through stdin. Calls are bounded by deadlines and output size. The worker handles generation and review; only the UI thread can commit a validated unit. Ollama remains available to the historical evaluation script, not as an app fallback.
 
 ## Development Standards
 
@@ -154,13 +157,13 @@ The suite in `app/tests/` covers core logic and the Qt entry points:
 - `tests/test_checker.py`: answer and sentence checking.
 - `tests/test_catalog.py` and `tests/test_catalog_ui.py`: shelves, review ordering, isolation, resume and keyboard walkthroughs (Qt offscreen).
 - `tests/test_transfer.py`: backup and restore, including earlier formats.
-- `tests/test_generated_units.py` and `tests/test_unit_generation.py`: generation validation and retries, local transport limits, atomic import, and generated-unit practice. `scripts/evaluate_units.py` runs synthetic Ollama benchmarks; `scripts/verify_generated_ui.py` replays a validated unit on a disposable snapshot.
+- `tests/test_generated_units.py`, `tests/test_unit_generation.py` and `tests/test_codex_cli.py`: generation validation, CLI authentication and cancellation, atomic import, and generated-unit practice. `scripts/evaluate_units.py` runs synthetic Ollama benchmarks; `scripts/verify_generated_ui.py` checks live Codex generation or replays a validated unit on a disposable snapshot.
 
 See the [AI unit generation benchmark summary](ai-unit-generation-benchmarks.md) for the model comparison and evaluation criteria.
 
 ## Security
 
-- Practice and backups do not require a network connection. Generation uses only the local Ollama endpoint and sends no learner data beyond the submitted material, chosen level, and necessary lesson artifacts.
+- Practice and backups do not require a network connection. Generation sends the submitted topic, chosen level, and necessary lesson artifacts to OpenAI through the learner's ChatGPT-signed-in Codex CLI. It does not send the local database, settings, history or progress.
 - Learner data (progress, history, settings) stays in the local per-user data directory unless explicitly exported by the learner.
 - Never store credentials or secrets in this repository.
 

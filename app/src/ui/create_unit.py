@@ -7,7 +7,8 @@ from concurrent.futures import Future
 from queue import Empty, SimpleQueue
 from threading import Event, Thread
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFormLayout, QHBoxLayout, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
@@ -18,16 +19,10 @@ from .widgets import label
 
 
 _STEP_LABELS = {
-    "objective": "Setting the learning goal",
-    "vocabulary": "Drafting the vocabulary and examples",
-    "task": "Drafting the independent task",
+    "draft": "Drafting the lesson",
     "teacher review": "Checking the Dutch, level and answer keys",
-    "teacher review vocabulary": "Checking the vocabulary, examples and answer keys",
-    "teacher review activity": "Checking the goal and independent task",
     "revision": "Fixing issues found in review",
     "teacher recheck": "Checking the fixes and related items",
-    "teacher recheck vocabulary": "Rechecking the vocabulary and examples",
-    "teacher recheck activity": "Rechecking the goal and independent task",
 }
 
 
@@ -58,15 +53,12 @@ class CreateUnitDialog(QDialog):
         root = QVBoxLayout(self)
         root.addWidget(label("Create a Unit", "h1"))
         root.addWidget(label(
-            "Enter something you want to do in Dutch, or paste a short excerpt to discuss. "
-            "Only your submission, level and lesson drafts are sent to Ollama on this computer.",
+            "Describe something you want to do in Dutch. This uses the installed Codex CLI "
+            "and your existing ChatGPT sign-in. Your topic, level and lesson drafts are sent to "
+            "OpenAI; your learning history stays on this device. Generated lessons can contain mistakes.",
             wrap=True,
         ))
         form = QFormLayout()
-        self.mode = QComboBox()
-        self.mode.addItem("Topic", "topic")
-        self.mode.addItem("Pasted excerpt", "source")
-        form.addRow("&Input type", self.mode)
         self.level = QComboBox()
         self.level.addItems(LEVEL_ORDER)
         self.level.setCurrentText("B1")
@@ -74,7 +66,7 @@ class CreateUnitDialog(QDialog):
         root.addLayout(form)
 
         self.input = QPlainTextEdit()
-        self.input.setAccessibleName("Topic or pasted excerpt")
+        self.input.setAccessibleName("Topic")
         self.input.setPlaceholderText("I need to call to reschedule an appointment.")
         self.input.textChanged.connect(self._update_limit)
         root.addWidget(self.input, 1)
@@ -102,9 +94,9 @@ class CreateUnitDialog(QDialog):
     def _start_generation(self):
         if self.result is not None:
             return
-        mode, level = self.mode.currentData(), self.level.currentText()
+        level = self.level.currentText()
         try:
-            submitted = validate_input(mode, self.input.toPlainText(), level)
+            submitted = validate_input("topic", self.input.toPlainText(), level)
         except UnitError as exc:
             self.status.setText(str(exc))
             return
@@ -112,14 +104,14 @@ class CreateUnitDialog(QDialog):
         self.updates = SimpleQueue()
         self.cancelled = Event()
         self._set_running(True)
-        self.status.setText("Checking local Ollama…")
+        self.status.setText("Checking Codex sign-in…")
         Thread(target=_generate,
-               args=(self.generator, (mode, submitted, level), self.cancelled, self.result, self.updates),
+               args=(self.generator, ("topic", submitted, level), self.cancelled, self.result, self.updates),
                daemon=True).start()
         self.timer.start()
 
     def _set_running(self, running):
-        for widget in (self.mode, self.level, self.input):
+        for widget in (self.level, self.input):
             widget.setEnabled(not running)
         self._update_limit()
 
@@ -129,7 +121,7 @@ class CreateUnitDialog(QDialog):
                 status = self.updates.get_nowait()
             except Empty:
                 break
-            self.status.setText(f"{status} This can take a few minutes on CPU.")
+            self.status.setText(status)
         if not self.result.done():
             return
         self.timer.stop()
@@ -149,7 +141,7 @@ class CreateUnitDialog(QDialog):
             self.status.setText("No unit saved. The local database could not save it. "
                                 "Check available disk space and try again.")
         except Exception:
-            self.status.setText("No unit saved. Generation failed. Check that Ollama is running and try again.")
+            self.status.setText("No unit saved. Generation failed. Check your Codex sign-in and try again.")
         else:
             self.input.clear()
             self.accept()
@@ -196,6 +188,11 @@ class ProductionDialog(QDialog):
         self.reveal.setCheckable(True)
         self.reveal.toggled.connect(self._toggle_feedback)
         buttons.addWidget(self.reveal)
+        report = QPushButton("Report a mistake")
+        report.clicked.connect(lambda: QDesktopServices.openUrl(
+            QUrl("https://github.com/oliverkocsis/kurareo/issues/new")
+        ))
+        buttons.addWidget(report)
         buttons.addStretch(1)
         close = QPushButton("Done")
         close.clicked.connect(self.accept)

@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from PySide6.QtWidgets import QApplication, QMessageBox
 
-    from .ollama import generate_unit
+    from .codex_cli import generate_unit
     from .ui.main_window import MainWindow
     from .ui.theme import apply_theme
 

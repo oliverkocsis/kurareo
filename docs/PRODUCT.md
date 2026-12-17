@@ -16,11 +16,11 @@ General-purpose spaced-repetition tools (e.g. Anki) that require the learner to 
 
 ### Value Proposition
 
-A ready-made, leveled Dutch curriculum with spaced repetition that runs entirely offline, requires no account, and keeps all progress on the learner's own computer.
+A ready-made, leveled Dutch curriculum with spaced repetition that can be practised offline without an account. Progress stays on the learner's own computer.
 
 ### Solution
 
-A local-first desktop app that offers a built-in curriculum and optional units created with a local model. It introduces new cards in small batches, tests each card in both directions, checks typed answers, and reschedules reviews with FSRS based on how well the learner actually recalls each card.
+A local-first desktop app that offers a built-in curriculum and optional topic-based units created with Codex. It introduces new cards in small batches, tests each card in both directions, checks typed answers, and reschedules reviews with FSRS based on how well the learner actually recalls each card.
 
 ### Success Criteria
 
@@ -28,9 +28,9 @@ The learner can practise daily with no setup beyond installing the app, never lo
 
 ### Scope
 
-In scope: daily practice sessions, a leveled built-in curriculum, experimental local unit generation, spaced repetition scheduling, typed-answer checking, local data storage with export/import, and desktop packaging for macOS, Windows and Linux.
+In scope: daily practice sessions, a leveled built-in curriculum, experimental topic-based unit generation via Codex, spaced repetition scheduling, typed-answer checking, local data storage with export/import, and desktop packaging for macOS, Windows and Linux.
 
-Out of scope: accounts, sync across devices, multi-user support, gamification (streaks, badges, points), reminders, grammar lessons, and cloud lesson generation.
+Out of scope: Daily Dutch accounts or billing, sync across devices, multi-user support, gamification (streaks, badges, points), reminders, and grammar lessons.
 
 Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) have curriculum guides in [curriculum/README.md](../curriculum/README.md) and get datasets later.
 
@@ -51,10 +51,10 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 
 ### Create a Unit (experimental)
 
-- From Home, choose **Create a Unit**, enter a topic or paste a short excerpt, and select A1–C2 (default B1). The app sends the submission, selected level, and the necessary lesson drafts to Ollama on the same computer. It sends no account details, settings, progress, history, or database, and does not keep the original excerpt in the saved unit.
-- Generation requires a running Ollama service and the local CPU-compatible model. Install it separately with `ollama pull qwen3.5:4b-q4_K_M`. Built-in practice and any saved units work offline without Ollama; there is no cloud fallback.
+- From Home, choose **Create a Unit**, describe something you want to do in Dutch, and select A1–C2 (default B1). Generation accepts topics, not pasted excerpts. The form explains that the topic, level, and necessary lesson drafts are sent to OpenAI; settings, progress, history, and the database stay local.
+- Generation requires internet access and the separately installed Codex CLI, signed in with ChatGPT via `codex login`. It uses the learner's existing Codex access and limits, without Daily Dutch billing, separate enrollment, or an API-key fallback. GPT-6.1 Terra at medium reasoning effort drafts and reviews the unit in separate turns. Built-in and saved practice still work offline without Codex.
 - A saved unit appears in the catalog with a learning objective, vocabulary and bilingual examples for normal Learn, Recall and FSRS, and one independent speaking or writing task. That task reveals success criteria and one possible response; it is not graded or scheduled.
-- Generation can take several minutes on CPU. Cancelling or failing the checks saves nothing; importing an identical unit does not duplicate it or reset progress. **Known limitation:** the bundled workflow has not demonstrated reliable Dutch lesson generation with this local model. None of the 16 benchmark runs with the production candidate produced an importable lesson. This feature is not a substitute for the built-in curriculum.
+- Cancelling or failing the checks saves nothing; importing an identical unit does not duplicate it or reset progress. Generated lessons can still contain mistakes. Use **Report a mistake** in **Independent practice** to open the issue form; nothing is sent automatically.
 
 ### New-card batches, Learn and Recall
 
@@ -105,11 +105,11 @@ Only the B1 Dutch dataset exists so far. Other CEFR levels (A1, A2, B2, C1, C2) 
 
 ## Non-functional Requirements
 
-- Practice and backup work offline without an account. Experimental generation uses only the local Ollama service after its model is installed.
+- Practice and backup work offline without an account. Only experimental generation requires the installed, ChatGPT-signed-in Codex CLI and access to OpenAI.
 - Launch takes under 2 seconds.
 - Home and the review screen work without a mouse and support light and dark themes.
 - Runs on macOS, Windows and Linux.
-- No learner data leaves the local machine except through explicit export.
+- Progress, history and settings stay on the local machine unless explicitly exported. Create a Unit sends only the topic, level and necessary lesson drafts and review details.
 
 ## Miscellaneous
 
@@ -128,4 +128,5 @@ Outside a session: **Ctrl+1** Home, **Ctrl+2** Curriculum, **Ctrl+,** Settings (
 ### Troubleshooting
 
 - A typo is marked *almost correct* (scheduled as Hard, not a miss); anything further off, such as a different word, is wrong. Typing strictness is fixed and not configurable.
+- If generation cannot find Codex, install or update the CLI and make the executable available on your PATH. If sign-in fails, run `codex login` and choose ChatGPT rather than an API key.
 - To start over, close the app and delete the data folder above; the next start creates a fresh database.

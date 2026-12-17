@@ -1,6 +1,6 @@
 # AI unit generation benchmarks
 
-Hosted models in this comparison were tested only on synthetic data. They are not app providers or fallbacks. For the original release evidence and local Qwen limitations, see the [1.0.0 change record](changelog/20261214_create-a-unit-with-ai.md).
+These historical comparisons used synthetic data and a different review pipeline from the compact Codex workflow introduced in 1.1.0. They are not a benchmark of the released workflow. For the original release evidence and local Qwen limitations, see the [1.0.0 change record](changelog/20261214_create-a-unit-with-ai.md).
 
 ## Results
 
@@ -17,7 +17,7 @@ Hosted models in this comparison were tested only on synthetic data. They are no
 
 **Terra follow-up (2026-12-14):** Medium tied Astra Medium on both manual and held-out passes, with a lower observed median on this small set. Compared with Terra Low, Medium corrected the bakery task (ask for each price separately) and kept the library discussion grounded in attendance and cost. However, Medium lost the C1 garden case: both revision attempts exceeded length limits. Low imported every case, but manual review rejected the bakery's ambiguous combined-price question and the library task's unsupported attribution of the costs to staffing.
 
-Terra Low used 46 calls and 320,264 input / 4,172 output tokens; Medium used 55 calls and 383,144 input / 5,464 output tokens (including the CLI's agent context). No invalid response recovered on retry in either run. These are one-run-per-case measurements, not a release decision or a change to the local-only app.
+Terra Low used 46 calls and 320,264 input / 4,172 output tokens; Medium used 55 calls and 383,144 input / 5,464 output tokens (including the CLI's agent context). No invalid response recovered on retry in either run. These are one-run-per-case measurements; the app was still local-only when they were recorded.
 
 ## What we measured
 

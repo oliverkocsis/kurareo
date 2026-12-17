@@ -164,7 +164,7 @@ def check_run(cancelled: Event, deadline: float) -> None:
     if cancelled.is_set():
         raise UnitError("Generation was cancelled.")
     if time.monotonic() >= deadline:
-        raise UnitError("Generation timed out. Try a shorter topic or excerpt when Ollama is idle.")
+        raise UnitError("Generation timed out. Try again.")
 
 
 def _json(text: str):
@@ -220,6 +220,14 @@ def _validate_plan(value, level):
     return objective, line(value["scenario"], 260, "Scenario")
 
 
+def _validate_draft(value, level):
+    value = object_fields(value, ("goal", "cards", "task"))
+    objective, scenario = _validate_plan(value["goal"], level)
+    cards = _validate_draft_cards(value["cards"])
+    task = validate_task(value["task"], {card["id"] for card in cards})
+    return objective, scenario, cards, task
+
+
 def _contains_source(unit: dict, submitted: str) -> bool:
     def words(value: str) -> list[str]:
         return re.findall(r"\w+", unicodedata.normalize("NFKC", value).casefold())
@@ -242,9 +250,10 @@ def _contains_source(unit: dict, submitted: str) -> bool:
 
 
 class UnitGenerator:
-    def __init__(self, provider, *, strategy="backcheck", observe=None, progress=None):
+    def __init__(self, provider, *, strategy="backcheck", compact=False, observe=None, progress=None):
         self.provider = provider
         self.review_focus = _STRATEGY_PROMPTS[strategy]
+        self.compact = compact
         self.observe = observe
         self.progress = progress
 
@@ -257,7 +266,8 @@ class UnitGenerator:
 
         def ask(step, instruction, data, tokens, validate):
             retry = ""
-            for attempt in range(ATTEMPTS):
+            attempts = 1 if self.compact else ATTEMPTS
+            for attempt in range(attempts):
                 check_run(cancelled, deadline)
                 if self.progress:
                     self.progress(step, attempt > 0)
@@ -277,9 +287,10 @@ class UnitGenerator:
                     except UnitError as exc:
                         outcome = "invalid"
                         schema_error = str(exc)
-                        if attempt == ATTEMPTS - 1:
-                            raise UnitError(f"Ollama returned an invalid {step} twice. Try a clearer topic "
-                                            "or shorter excerpt.") from exc
+                        if attempt == attempts - 1:
+                            frequency = " twice" if attempts > 1 else ""
+                            raise UnitError(f"The model returned an invalid {step}{frequency}. "
+                                            "Try a clearer request.") from exc
                         retry = f"\nValidation: {exc} Return a complete corrected JSON value."
                     else:
                         outcome = "valid"
@@ -289,28 +300,42 @@ class UnitGenerator:
                         self.observe(Attempt(step, time.monotonic() - started, reply.input_tokens if reply else 0,
                                              reply.output_tokens if reply else 0, outcome, schema_error))
 
-        objective, scenario = ask("objective", _OBJECTIVE, {**calibration, mode: submitted}, 240,
-                                  lambda value: _validate_plan(value, level))
-        cards = ask("vocabulary", "Draft exactly four highly useful items for the objective. "
-                    "Teach the key Dutch action or topic phrase first, then phrases for explaining and responding. "
-                    "Write the Dutch answers and examples first using ordinary, frequent Dutch. Then translate "
-                    "those exact Dutch strings into English. Avoid word-for-word translations from English. "
-                    "Return a JSON array without IDs; the app assigns them. " + _CARD_FIELDS
-                    + " Example: " + json.dumps(_CARDS_EXAMPLE, ensure_ascii=False),
-                    {**calibration, "goal": objective, "scenario": scenario}, 700, _validate_draft_cards)
+        if self.compact:
+            objective, scenario, cards, task = ask(
+                "draft", 'Write one object with exactly three keys: "goal", "cards", and "task". '
+                'The goal object follows: ' + _OBJECTIVE +
+                ' The cards array contains exactly four useful items for the goal, without IDs. '
+                'Teach the key action first. Prefer natural frequent Dutch over direct English calques. ' +
+                _CARD_FIELDS +
+                ' In the task, refer to those cards by position as v1, v2, v3 and v4. ' + _TASK_FIELDS,
+                {**calibration, mode: submitted}, 1250, lambda value: _validate_draft(value, level),
+            )
+        else:
+            objective, scenario = ask("objective", _OBJECTIVE, {**calibration, mode: submitted}, 240,
+                                      lambda value: _validate_plan(value, level))
+            cards = ask("vocabulary", "Draft exactly four highly useful items for the objective. "
+                        "Teach the key Dutch action or topic phrase first, then phrases for explaining and responding. "
+                        "Write the Dutch answers and examples first using ordinary, frequent Dutch. Then translate "
+                        "those exact Dutch strings into English. Avoid word-for-word translations from English. "
+                        "Return a JSON array without IDs; the app assigns them. " + _CARD_FIELDS
+                        + " Example: " + json.dumps(_CARDS_EXAMPLE, ensure_ascii=False),
+                        {**calibration, "goal": objective, "scenario": scenario}, 700, _validate_draft_cards)
+            task = ask("task", "Draft one independent, unscheduled task. Use ordinary idiomatic spoken or written Dutch; "
+                       "read the model response back against the scenario and each criterion. " + _TASK_FIELDS
+                       + " Example: " + json.dumps(_TASK_EXAMPLE, ensure_ascii=False),
+                       {**calibration, "goal": objective, "scenario": scenario, "vocabulary": [
+                           {key: card[key] for key in ("id", "dutch", "english")} for card in cards
+                       ]}, 430, lambda value: validate_task(value, {card["id"] for card in cards}))
         card_ids = {card["id"] for card in cards}
-        task = ask("task", "Draft one independent, unscheduled task. Use ordinary idiomatic spoken or written Dutch; "
-                   "read the model response back against the scenario and each criterion. " + _TASK_FIELDS
-                   + " Example: " + json.dumps(_TASK_EXAMPLE, ensure_ascii=False),
-                   {**calibration, "goal": objective, "scenario": scenario, "vocabulary": [
-                       {"id": card["id"], "dutch": card["dutch"], "english": card["english"]} for card in cards
-                   ]}, 430, lambda value: validate_task(value, card_ids))
         lesson = {"objective": objective, "task": task, **{card["id"]: card for card in cards}}
 
         def review(step, targets, context):
             def audit(label, focus, checked, needed):
                 data = {**calibration, "scenario": scenario, "targets": sorted(checked),
                         "items": {key: lesson[key] for key in sorted(needed)}}
+                if self.compact:
+                    data["topic"] = submitted
+                    focus += " Check that the objective and task meet the learner's topic. Flag ambiguous answer keys."
                 return ask(label, _REVIEW + focus, data, 520, lambda value: _validate_findings(value, checked))
 
             if self.review_focus is not None:
@@ -325,7 +350,7 @@ class UnitGenerator:
             return findings
 
         findings = review("teacher review", set(lesson), set(lesson))
-        for _ in range(2 if self.review_focus is None else 1):
+        for _ in range(2 if self.review_focus is None and not self.compact else 1):
             substantive = [finding for finding in findings if finding["severity"] == "substantive"]
             if not substantive:
                 break
@@ -358,9 +383,11 @@ class UnitGenerator:
                     }, 880, lambda value: _validate_revision(value, lesson, editable, card_ids, level))
                 lesson.update(revised)
             dependencies.update(lesson["task"]["uses"])
+            if self.compact:
+                dependencies = set(lesson)
             findings = review("teacher recheck", dependencies, dependencies)
         if any(finding["severity"] == "substantive" for finding in findings):
-            raise UnitError("The Dutch check still found issues after revision. Try a narrower topic or a different excerpt.")
+            raise UnitError("The Dutch check still found issues after revision. Try a narrower request.")
         check_run(cancelled, deadline)
         unit = validate_unit({
             "version": SCHEMA_VERSION, **lesson["objective"], "task": lesson["task"],
